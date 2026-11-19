@@ -35,14 +35,9 @@ export const defaultSuccesResponse = (schema: SchemaDefault[]) => {
         return {
           [v.name]: {
             type: v.type,
-            ...(v.type === "object" &&
+            ...((v.type === "object" ||
+              (Array.isArray(v.type) && v.type.includes("object"))) &&
               v.properties && {
-                properties: v.properties,
-              }),
-            ...(Array.isArray(v.type) &&
-              v.type.includes("object") &&
-              v.properties && {
-                type: "object",
                 properties: v.properties,
               }),
             ...(v.type === "array" && { items: v.items }),

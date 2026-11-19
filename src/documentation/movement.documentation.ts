@@ -67,7 +67,7 @@ const movementObjectSchema: SchemaDefault[] = [
   },
   {
     name: "event",
-    type: "object",
+    type: ["object", "null"],
     body: false,
     private: false,
     properties: getProperties(eventObjectSchema),
@@ -86,7 +86,7 @@ const movementObjectSchema: SchemaDefault[] = [
   },
   {
     name: "investment",
-    type: "object",
+    type: ["object", "null"],
     body: false,
     private: false,
     properties: getProperties(investmentObjectSchema),

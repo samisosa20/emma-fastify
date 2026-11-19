@@ -84,7 +84,7 @@ const plannedPaymentObjectSchema: SchemaDefault[] = [
   },
   {
     name: "investment",
-    type: "object",
+    type: ["object", "null"],
     body: false,
     private: false,
     properties: getProperties(investmentObjectSchema),

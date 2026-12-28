@@ -37,7 +37,10 @@ FROM node:26-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
-ENV PORT=8010
+ENV PORT=8020
+# Dentro del contenedor debe escuchar en 0.0.0.0 (si no, Docker no puede enrutar el puerto publicado).
+# El acceso desde fuera se restringe en `docker run` con -p 127.0.0.1:...
+ENV HOST=0.0.0.0
 
 # 1. Copiamos node_modules limpios de producción
 COPY --from=deps-prod /app/node_modules ./node_modules
@@ -58,7 +61,7 @@ COPY prisma.config.js ./
 COPY --from=builder /app/prisma ./prisma
 
 # Exponemos el puerto
-EXPOSE 8010
+EXPOSE 8020
 
 # Comando de inicio alineado con tu package.json:
 # Primero corre las migraciones con Prisma y luego levanta la app usando tu script oficial "npm start"

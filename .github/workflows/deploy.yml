@@ -60,7 +60,7 @@ jobs:
               --memory="512m" \
               --pids-limit=100 \
               -e NODE_ENV=production \
-              -p ${HOST_PORT}:8020 \
+              -p 127.0.0.1:${HOST_PORT}:8020 \
               -e PORT=8020 \
               -e JWT_SECRET="${{ secrets.JWT_SECRET }}" \
               -e JWT_EXPIRES_IN="1D" \

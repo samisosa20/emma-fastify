@@ -88,7 +88,7 @@ const bootstrap = async () => {
     });
     await fastify.listen({
       port: Number(process.env.PORT) || 8010,
-      host: "0.0.0.0",
+      host: process.env.HOST || "127.0.0.1",
     });
     console.log(
       `Server is running on http://localhost:${process.env.PORT || 8010}`,

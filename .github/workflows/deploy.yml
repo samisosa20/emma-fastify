@@ -56,6 +56,7 @@ jobs:
               --name $CONTAINER \
               --restart unless-stopped \
               --network ${{ secrets.DOCKER_NETWORK }} \
+              --add-host=host.docker.internal:host-gateway \
               --cpus="1.0" \
               --memory="512m" \
               --pids-limit=100 \

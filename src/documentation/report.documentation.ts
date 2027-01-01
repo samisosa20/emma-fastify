@@ -310,3 +310,303 @@ export const incomeDistributionReportDocumentation: FastifySchema = {
     ...errorDocumentation,
   },
 };
+
+const accountingBadgeRefSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    code: { type: "string" },
+    name: { type: "string" },
+    symbol: { type: ["string", "null"] },
+    flag: { type: ["string", "null"] },
+  },
+  required: ["id", "code", "name", "symbol", "flag"],
+};
+
+const accountingFxRateInfoSchema = {
+  type: "object",
+  properties: {
+    badgeId: { type: "string" },
+    code: { type: "string" },
+    rate: { type: "number" },
+    isEstimated: { type: "boolean" },
+  },
+  required: ["badgeId", "code", "rate", "isEstimated"],
+};
+
+const accountingAccountLineSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    accountType: { type: "string" },
+    badgeCode: { type: "string" },
+    badgeSymbol: { type: ["string", "null"] },
+    originalBalance: { type: "number" },
+    balanceBase: { type: ["number", "null"] },
+    fxRateUsed: { type: ["number", "null"] },
+    isEstimated: { type: "boolean" },
+  },
+  required: [
+    "id",
+    "name",
+    "accountType",
+    "badgeCode",
+    "badgeSymbol",
+    "originalBalance",
+    "balanceBase",
+    "fxRateUsed",
+    "isEstimated",
+  ],
+};
+
+const accountingInvestmentLineSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    badgeCode: { type: "string" },
+    badgeSymbol: { type: ["string", "null"] },
+    valuationOriginal: { type: "number" },
+    valuationBase: { type: ["number", "null"] },
+    valuationDate: { type: ["string", "null"] },
+    fxRateUsed: { type: ["number", "null"] },
+    isEstimated: { type: "boolean" },
+  },
+  required: [
+    "id",
+    "name",
+    "badgeCode",
+    "badgeSymbol",
+    "valuationOriginal",
+    "valuationBase",
+    "valuationDate",
+    "fxRateUsed",
+    "isEstimated",
+  ],
+};
+
+const accountingHeritageLineSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    badgeCode: { type: "string" },
+    badgeSymbol: { type: ["string", "null"] },
+    comercialAmount: { type: "number" },
+    legalAmount: { type: "number" },
+    selectedAmountOriginal: { type: "number" },
+    amountBase: { type: ["number", "null"] },
+    fxRateUsed: { type: ["number", "null"] },
+    isEstimated: { type: "boolean" },
+  },
+  required: [
+    "id",
+    "name",
+    "badgeCode",
+    "badgeSymbol",
+    "comercialAmount",
+    "legalAmount",
+    "selectedAmountOriginal",
+    "amountBase",
+    "fxRateUsed",
+    "isEstimated",
+  ],
+};
+
+const accountingCategoryLineSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    name: { type: "string" },
+    groupName: { type: "string" },
+    color: { type: "string" },
+    icon: { type: ["string", "null"] },
+    amountBase: { type: "number" },
+    participation: { type: "number" },
+  },
+  required: ["id", "name", "groupName", "color", "icon", "amountBase", "participation"],
+};
+
+const accountingMonthlyLineSchema = {
+  type: "object",
+  properties: {
+    month: { type: "integer" },
+    label: { type: "string" },
+    incomeBase: { type: "number" },
+    fixedExpensesBase: { type: "number" },
+    variableExpensesBase: { type: "number" },
+    totalExpensesBase: { type: "number" },
+    operatingResultBase: { type: "number" },
+    savingsRate: { type: "number" },
+  },
+  required: [
+    "month",
+    "label",
+    "incomeBase",
+    "fixedExpensesBase",
+    "variableExpensesBase",
+    "totalExpensesBase",
+    "operatingResultBase",
+    "savingsRate",
+  ],
+};
+
+export const accountingReportSchema = {
+  type: "object",
+  properties: {
+    meta: {
+      type: "object",
+      properties: {
+        year: { type: "integer" },
+        periodStart: { type: "string" },
+        cutoffDate: { type: "string" },
+        isYearInProgress: { type: "boolean" },
+        cutoffMonth: { type: "integer" },
+        heritageValuation: { type: "string", enum: ["comercial", "legal"] },
+        baseBadge: accountingBadgeRefSchema,
+        fxAsOfDate: { type: "string" },
+        hasEstimatedRates: { type: "boolean" },
+        missingFxBadges: { type: "array", items: { type: "string" } },
+        fxRatesUsed: { type: "array", items: accountingFxRateInfoSchema },
+      },
+      required: [
+        "year",
+        "periodStart",
+        "cutoffDate",
+        "isYearInProgress",
+        "cutoffMonth",
+        "heritageValuation",
+        "baseBadge",
+        "fxAsOfDate",
+        "hasEstimatedRates",
+        "missingFxBadges",
+        "fxRatesUsed",
+      ],
+    },
+    summary: {
+      type: "object",
+      properties: {
+        totalAssetsBase: { type: "number" },
+        totalLiabilitiesBase: { type: "number" },
+        netWorthBase: { type: "number" },
+        totalIncomeBase: { type: "number" },
+        totalOperatingExpensesBase: { type: "number" },
+        operatingIncomeBase: { type: "number" },
+        realizedInvestmentReturnsBase: { type: "number" },
+        investmentValuationChangeBase: { type: "number" },
+        netIncomeBase: { type: "number" },
+        netInvestmentContributionsBase: { type: "number" },
+        savingsRate: { type: "number" },
+        debtToAssetRatio: { type: "number" },
+        liquidityBase: { type: "number" },
+      },
+      required: [
+        "totalAssetsBase",
+        "totalLiabilitiesBase",
+        "netWorthBase",
+        "totalIncomeBase",
+        "totalOperatingExpensesBase",
+        "operatingIncomeBase",
+        "realizedInvestmentReturnsBase",
+        "investmentValuationChangeBase",
+        "netIncomeBase",
+        "netInvestmentContributionsBase",
+        "savingsRate",
+        "debtToAssetRatio",
+        "liquidityBase",
+      ],
+    },
+    balanceSheet: {
+      type: "object",
+      properties: {
+        currentAssets: { type: "array", items: accountingAccountLineSchema },
+        currentAssetsTotalBase: { type: "number" },
+        investments: { type: "array", items: accountingInvestmentLineSchema },
+        investmentsTotalBase: { type: "number" },
+        fixedAssets: { type: "array", items: accountingHeritageLineSchema },
+        fixedAssetsTotalBase: { type: "number" },
+        totalAssetsBase: { type: "number" },
+        liabilities: { type: "array", items: accountingAccountLineSchema },
+        totalLiabilitiesBase: { type: "number" },
+        netWorthBase: { type: "number" },
+      },
+      required: [
+        "currentAssets",
+        "currentAssetsTotalBase",
+        "investments",
+        "investmentsTotalBase",
+        "fixedAssets",
+        "fixedAssetsTotalBase",
+        "totalAssetsBase",
+        "liabilities",
+        "totalLiabilitiesBase",
+        "netWorthBase",
+      ],
+    },
+    incomeStatement: {
+      type: "object",
+      properties: {
+        incomeCategories: { type: "array", items: accountingCategoryLineSchema },
+        totalIncomeBase: { type: "number" },
+        fixedExpenseCategories: { type: "array", items: accountingCategoryLineSchema },
+        totalFixedExpensesBase: { type: "number" },
+        variableExpenseCategories: { type: "array", items: accountingCategoryLineSchema },
+        totalVariableExpensesBase: { type: "number" },
+        totalOperatingExpensesBase: { type: "number" },
+        operatingIncomeBase: { type: "number" },
+        realizedInvestmentReturnsBase: { type: "number" },
+        investmentValuationChangeBase: { type: "number" },
+        netIncomeBase: { type: "number" },
+        netInvestmentContributionsBase: { type: "number" },
+        monthlyBreakdown: { type: "array", items: accountingMonthlyLineSchema },
+      },
+      required: [
+        "incomeCategories",
+        "totalIncomeBase",
+        "fixedExpenseCategories",
+        "totalFixedExpensesBase",
+        "variableExpenseCategories",
+        "totalVariableExpensesBase",
+        "totalOperatingExpensesBase",
+        "operatingIncomeBase",
+        "realizedInvestmentReturnsBase",
+        "investmentValuationChangeBase",
+        "netIncomeBase",
+        "netInvestmentContributionsBase",
+        "monthlyBreakdown",
+      ],
+    },
+  },
+  required: ["meta", "summary", "balanceSheet", "incomeStatement"],
+};
+
+export const accountingReportDocumentation: FastifySchema = {
+  description:
+    "Estados financieros anuales consolidados (Balance General y Estado de Resultados / P&G)",
+  tags: ["Report"],
+  querystring: {
+    type: "object",
+    properties: {
+      year: {
+        type: "integer",
+        description:
+          "Año fiscal a consultar. Si es el año en curso, calcula acumulado a la fecha (YTD).",
+      },
+      badgeId: {
+        type: "string",
+        description:
+          "ID de la divisa de presentación. Si no se envía se usa la divisa base del usuario.",
+      },
+      heritageValuation: {
+        type: "string",
+        enum: ["comercial", "legal"],
+        description: "Base de valoración de activos patrimoniales (por defecto comercial).",
+      },
+    },
+  },
+  response: {
+    200: accountingReportSchema,
+    ...errorDocumentation,
+  },
+};

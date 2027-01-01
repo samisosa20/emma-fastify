@@ -7,6 +7,8 @@ import {
   ReportCategoryStats,
   ReportParams,
   ReportIncomeDistribution,
+  AccountingParams,
+  ReportAccounting,
 } from "../report";
 
 export interface IReportRepository {
@@ -31,4 +33,7 @@ export interface IReportRepository {
   reportIncomeDistribution(
     params: ReportParams
   ): Promise<ReportIncomeDistribution | ErrorMessage>;
+  reportAccounting(
+    params: AccountingParams
+  ): Promise<ReportAccounting | ErrorMessage>;
 }

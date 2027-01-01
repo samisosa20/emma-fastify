@@ -43,3 +43,12 @@ export const ReportIncomeDistributionQuery = z.object({
   ),
   badgeId: z.string().uuid().optional(),
 });
+
+export const ReportAccountingQuery = z.object({
+  year: z.preprocess(
+    (val) => (val ? Number(val) : undefined),
+    z.number().int().min(2000).max(2100).optional()
+  ),
+  badgeId: z.string().uuid().optional(),
+  heritageValuation: z.enum(["comercial", "legal"]).optional(),
+});

@@ -6,6 +6,7 @@ import {
   historyReportDocumentation,
   movementReportDocumentation,
   incomeDistributionReportDocumentation,
+  accountingReportDocumentation,
 } from "src/documentation";
 import { FastifyPluginAsync } from "fastify";
 import {
@@ -14,6 +15,7 @@ import {
   validateReportCategoryStats,
   validateReportBalanceHistory,
   validateReportIncomeDistribution,
+  validateReportAccounting,
 } from "packages/shared";
 
 const reportsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -66,6 +68,14 @@ const reportsRoutes: FastifyPluginAsync = async (fastify) => {
       schema: incomeDistributionReportDocumentation,
     },
     reportController.reportIncomeDistribution
+  );
+  fastify.get(
+    "/accounting",
+    {
+      preHandler: [fastify.authenticate, validateReportAccounting],
+      schema: accountingReportDocumentation,
+    },
+    reportController.reportAccounting
   );
 };
 

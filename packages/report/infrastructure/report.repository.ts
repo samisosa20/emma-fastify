@@ -8,8 +8,18 @@ import {
   ReportCategoryStats,
   ReportParams,
   ReportIncomeDistribution,
+  AccountingParams,
+  AccountingBadgeRef,
+  ReportAccounting,
 } from "../domain/report";
 import { IReportRepository } from "../domain/interfaces/report.interfaces";
+import {
+  AccountingFxRateLookupValue,
+  buildAccountingReport,
+  formatAccountingDateYmd,
+  resolveAccountingPeriod,
+} from "../application/accounting-report.service";
+import { fxService } from "packages/fx/application/fx.service";
 
 import prisma from "packages/shared/settings/prisma.client";
 import { getCachedLookupMetadata } from "packages/shared/settings/metadata.cache";
@@ -534,8 +544,10 @@ export class ReportPrismaRepository implements IReportRepository {
 
       if (groupName === "Ingresos") {
         totalIncome = totalIncome.plus(amount);
-      } else if (groupName === "Transferencia") {
+      } else if (groupName === "Transferencia" && Number(m.trm ?? 1) === 1) {
         continue;
+      } else if (groupName === "Transferencia" && amount.gt(0)) {
+        totalIncome = totalIncome.plus(amount);
       } else {
         let ruleGroup: "fijos" | "personales" | "ahorros";
         if (m.investmentId !== null) {
@@ -609,5 +621,281 @@ export class ReportPrismaRepository implements IReportRepository {
       ahorros,
       categories,
     };
+  }
+
+  public async reportAccounting(
+    params: AccountingParams
+  ): Promise<ReportAccounting | ErrorMessage> {
+    const year = params.year ?? new Date().getUTCFullYear();
+    const heritageValuation = params.heritageValuation ?? "comercial";
+    const period = resolveAccountingPeriod(year);
+    const { userId } = params;
+
+    const { badges } = await getCachedLookupMetadata();
+    let baseBadge: AccountingBadgeRef | null = params.badgeId
+      ? badges.find((b) => b.id === params.badgeId) ?? null
+      : null;
+
+    if (params.badgeId && !baseBadge) {
+      return {
+        statusCode: 404,
+        error: "Not Found",
+        message: "Badge not found",
+      };
+    }
+
+    if (!baseBadge) {
+      baseBadge = await fxService.resolveUserBaseBadge(userId);
+    }
+
+    if (!baseBadge) {
+      return {
+        statusCode: 404,
+        error: "Not Found",
+        message: "No base badge configured",
+      };
+    }
+
+    const [
+      accounts,
+      movementSumsByAccount,
+      investments,
+      heritages,
+      periodMovements,
+    ] = await Promise.all([
+      prisma.account.findMany({
+        where: {
+          userId,
+          createdAt: { lte: period.cutoffDate },
+          OR: [{ deletedAt: null }, { deletedAt: { gt: period.cutoffDate } }],
+        },
+        include: {
+          badge: {
+            select: { id: true, code: true, symbol: true },
+          },
+          type: {
+            select: { name: true },
+          },
+        },
+      }),
+      prisma.movement.groupBy({
+        by: ["accountId"],
+        where: {
+          userId,
+          datePurchase: { lte: period.cutoffDate },
+        },
+        _sum: {
+          amount: true,
+        },
+      }),
+      prisma.investment.findMany({
+        where: {
+          userId,
+          dateInvestment: { lte: period.cutoffDate },
+          OR: [{ deletedAt: null }, { deletedAt: { gt: period.cutoffDate } }],
+        },
+        include: {
+          badge: {
+            select: { id: true, code: true, symbol: true },
+          },
+          appreciations: {
+            where: { dateAppreciation: { lte: period.cutoffDate } },
+            select: { amount: true, dateAppreciation: true },
+            orderBy: [{ dateAppreciation: "desc" }, { createdAt: "desc" }],
+          },
+          movements: {
+            where: {
+              datePurchase: { lte: period.cutoffDate },
+              addWithdrawal: true,
+            },
+            select: { amount: true, datePurchase: true },
+          },
+        },
+      }),
+      prisma.heritage.findMany({
+        where: { userId, year },
+        include: {
+          badge: {
+            select: { id: true, code: true, symbol: true },
+          },
+        },
+      }),
+      prisma.movement.findMany({
+        where: {
+          userId,
+          datePurchase: {
+            gte: period.periodStart,
+            lte: period.cutoffDate,
+          },
+        },
+        include: {
+          account: {
+            select: {
+              badgeId: true,
+              badge: {
+                select: { id: true, code: true, symbol: true },
+              },
+            },
+          },
+          category: {
+            include: {
+              GroupCategory: {
+                select: { name: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const movementSumMap = new Map<string, number>();
+    for (const grp of movementSumsByAccount) {
+      movementSumMap.set(grp.accountId, Number(grp._sum.amount ?? 0));
+    }
+
+    const uniqueCutoffBadgeIds = new Set<string>();
+    for (const acc of accounts) {
+      if (acc.badgeId !== baseBadge.id) uniqueCutoffBadgeIds.add(acc.badgeId);
+    }
+    for (const inv of investments) {
+      if (inv.badgeId !== baseBadge.id) uniqueCutoffBadgeIds.add(inv.badgeId);
+    }
+    for (const h of heritages) {
+      if (h.badgeId !== baseBadge.id) uniqueCutoffBadgeIds.add(h.badgeId);
+    }
+
+    const uniqueMovementFxPairs = new Map<
+      string,
+      { badgeId: string; date: Date }
+    >();
+    for (const mov of periodMovements) {
+      if (
+        mov.transferId !== null ||
+        mov.category.GroupCategory.name === "Transferencia"
+      ) {
+        continue;
+      }
+      const hasMatchingSnapshot =
+        mov.baseBadgeId === baseBadge.id && mov.amountBase !== null;
+      if (hasMatchingSnapshot || mov.account.badgeId === baseBadge.id) {
+        continue;
+      }
+      const dateKey = formatAccountingDateYmd(mov.datePurchase);
+      const pairKey = `${mov.account.badgeId}:${dateKey}`;
+      if (!uniqueMovementFxPairs.has(pairKey)) {
+        uniqueMovementFxPairs.set(pairKey, {
+          badgeId: mov.account.badgeId,
+          date: mov.datePurchase,
+        });
+      }
+    }
+
+    const cutoffRateLookup = new Map<
+      string,
+      AccountingFxRateLookupValue | null
+    >();
+    const movementRateLookup = new Map<
+      string,
+      AccountingFxRateLookupValue | null
+    >();
+
+    await Promise.all([
+      ...Array.from(uniqueCutoffBadgeIds).map(async (badgeId) => {
+        const res = await fxService.getRate(
+          badgeId,
+          baseBadge.id,
+          period.cutoffDate,
+          { allowEstimatedFallback: true }
+        );
+        cutoffRateLookup.set(
+          badgeId,
+          res
+            ? { rate: res.rate.toNumber(), isEstimated: res.isEstimated }
+            : null
+        );
+      }),
+      ...Array.from(uniqueMovementFxPairs.entries()).map(
+        async ([pairKey, { badgeId, date }]) => {
+          const res = await fxService.getRate(badgeId, baseBadge.id, date, {
+            allowEstimatedFallback: true,
+          });
+          movementRateLookup.set(
+            pairKey,
+            res
+              ? { rate: res.rate.toNumber(), isEstimated: res.isEstimated }
+              : null
+          );
+        }
+      ),
+    ]);
+
+    return buildAccountingReport({
+      period,
+      heritageValuation,
+      baseBadge: {
+        id: baseBadge.id,
+        code: baseBadge.code,
+        name: baseBadge.name,
+        symbol: baseBadge.symbol,
+        flag: baseBadge.flag,
+      },
+      accounts: accounts.map((acc) => ({
+        id: acc.id,
+        name: acc.name,
+        accountType: acc.type.name,
+        badgeId: acc.badgeId,
+        badgeCode: acc.badge.code,
+        badgeSymbol: acc.badge.symbol,
+        initAmount: Number(acc.initAmount),
+        movementSumAtCutoff: movementSumMap.get(acc.id) ?? 0,
+      })),
+      investments: investments.map((inv) => ({
+        id: inv.id,
+        name: inv.name,
+        badgeId: inv.badgeId,
+        badgeCode: inv.badge.code,
+        badgeSymbol: inv.badge.symbol,
+        initAmount: Number(inv.initAmount),
+        dateInvestment: inv.dateInvestment,
+        appreciations: inv.appreciations.map((a) => ({
+          amount: Number(a.amount),
+          dateAppreciation: a.dateAppreciation,
+        })),
+        capitalMovements: inv.movements.map((m) => ({
+          amount: Number(m.amount),
+          datePurchase: m.datePurchase,
+        })),
+      })),
+      heritages: heritages.map((h) => ({
+        id: h.id,
+        name: h.name,
+        badgeId: h.badgeId,
+        badgeCode: h.badge.code,
+        badgeSymbol: h.badge.symbol,
+        comercialAmount: Number(h.comercialAmount),
+        legalAmount: Number(h.legalAmount),
+      })),
+      periodMovements: periodMovements.map((m) => ({
+        amount: Number(m.amount),
+        datePurchase: m.datePurchase,
+        badgeId: m.account.badgeId,
+        badgeCode: m.account.badge.code,
+        baseBadgeId: m.baseBadgeId,
+        amountBase: m.amountBase !== null ? Number(m.amountBase) : null,
+        fxRateUsed: m.fxRateUsed !== null ? Number(m.fxRateUsed) : null,
+        transferId: m.transferId,
+        investmentId: m.investmentId,
+        addWithdrawal: m.addWithdrawal,
+        category: {
+          id: m.category.id,
+          name: m.category.name,
+          color: m.category.color,
+          icon: m.category.icon,
+          groupName: m.category.GroupCategory.name,
+        },
+      })),
+      cutoffRateLookup,
+      movementRateLookup,
+    });
   }
 }

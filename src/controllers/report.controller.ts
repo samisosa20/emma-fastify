@@ -1,7 +1,10 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 
 import { ReportUseCase } from "packages/report/application/report.use-case";
-import { ReportParams } from "packages/report/domain/report";
+import {
+  HeritageValuationMode,
+  ReportParams,
+} from "packages/report/domain/report";
 import { ReportPrismaRepository } from "packages/report/infrastructure/report.repository";
 import prisma from "packages/shared/settings/prisma.client";
 import { getCachedLookupMetadata } from "packages/shared/settings/metadata.cache";
@@ -203,6 +206,31 @@ export class ReportController {
         period: query.period,
         badgeId: effectiveBadgeId,
       });
+
+      return reply.send(result);
+    } catch (err) {
+      console.error(err);
+      return reply.status(500).send({ error: "Error generating report" });
+    }
+  };
+  reportAccounting = async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const query = request.query as {
+        year?: number;
+        badgeId?: string;
+        heritageValuation?: HeritageValuationMode;
+      };
+      const user = request.user;
+      const result = await reportUseCase.reportAccounting({
+        userId: user.id,
+        year: query.year,
+        badgeId: query.badgeId,
+        heritageValuation: query.heritageValuation,
+      });
+
+      if ("statusCode" in result) {
+        return reply.status(result.statusCode).send(result);
+      }
 
       return reply.send(result);
     } catch (err) {

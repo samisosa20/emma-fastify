@@ -6,6 +6,7 @@ import {
   ReportCategoryStatsParams,
   ReportBalanceHistoryQuery,
   ReportIncomeDistributionQuery,
+  ReportAccountingQuery,
 } from "../validations/report";
 
 export const validateReportMovements = async (
@@ -62,6 +63,18 @@ export const validateReportIncomeDistribution = async (
 ) => {
   try {
     const query = await ReportIncomeDistributionQuery.parseAsync(request.query);
+    request.query = query;
+  } catch (error) {
+    formatErrorMessageMiddleware(error);
+  }
+};
+
+export const validateReportAccounting = async (
+  request: FastifyRequest,
+  _reply: FastifyReply
+) => {
+  try {
+    const query = await ReportAccountingQuery.parseAsync(request.query);
     request.query = query;
   } catch (error) {
     formatErrorMessageMiddleware(error);

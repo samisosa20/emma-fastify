@@ -89,3 +89,5 @@ export type ReportIncomeDistribution = {
   ahorros: DistributionSummary;
   categories: CategoryExpense[];
 };
+
+export * from "./accounting";

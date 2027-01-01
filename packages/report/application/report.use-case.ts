@@ -8,6 +8,8 @@ import {
   ReportCategoryStats,
   ReportParams,
   ReportIncomeDistribution,
+  AccountingParams,
+  ReportAccounting,
 } from "../domain/report";
 
 export class ReportUseCase {
@@ -74,5 +76,10 @@ export class ReportUseCase {
     params: ReportParams
   ): Promise<ReportIncomeDistribution | ErrorMessage> {
     return this.reportRepository.reportIncomeDistribution(params);
+  }
+  async reportAccounting(
+    params: AccountingParams
+  ): Promise<ReportAccounting | ErrorMessage> {
+    return this.reportRepository.reportAccounting(params);
   }
 }

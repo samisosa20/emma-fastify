@@ -17,7 +17,7 @@ const heritageRepository = new HeritagePrismaRepository();
 const heritageUseCase = new HeritageUseCase(heritageRepository);
 
 export class HeritageController {
-  getAllHeritages = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllHeritages = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as HeritageParams;
     // Asumiendo que el use case tiene un método listHeritage o similar
     return await heritageUseCase.listHeritage({
@@ -61,7 +61,7 @@ export class HeritageController {
     }
   };
 
-  detailHeritage = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailHeritage = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     const userId = request.user.id;
     return heritageUseCase.detailHeritage(id, userId);
@@ -79,11 +79,11 @@ export class HeritageController {
     return result;
   };
 
-  importHeritages = async (request: FastifyRequest, reply: FastifyReply) => {
+  importHeritages = async (request: FastifyRequest, _reply: FastifyReply) => {
     const userId = request.user.id;
     return heritageUseCase.importHeritages(userId);
   };
-  yearHeritage = async (request: FastifyRequest, reply: FastifyReply) => {
+  yearHeritage = async (request: FastifyRequest, _reply: FastifyReply) => {
     const userId = request.user.id;
     const { year } = request.query as { year: number };
 

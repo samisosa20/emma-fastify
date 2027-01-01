@@ -13,11 +13,8 @@ import {
   CommonParamsPaginate,
   Paginate,
   ErrorMessage,
-  handleShowDeleteData,
 } from "packages/shared";
 import { APIResponse } from "packages/badge/infrastructure/badge.repository";
-import { ReportPrismaRepository } from "packages/report/infrastructure/report.repository";
-import { ReportUseCase } from "packages/report/application/report.use-case";
 import { ReportBalance } from "packages/report/domain/report";
 
 // Define el tipo para un solo objeto de patrimonio de la API externa
@@ -38,8 +35,6 @@ type APIHeritageResponse = {
   heritages: APIHeritageItem[];
 };
 
-const reportRepository = new ReportPrismaRepository();
-const reportUseCase = new ReportUseCase(reportRepository);
 export class HeritagePrismaRepository implements IHeritageRepository {
   public async addHeritage(
     data: CreateHeritage

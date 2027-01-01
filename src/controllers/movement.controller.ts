@@ -18,7 +18,7 @@ const movementRepository = new MovementPrismaRepository();
 const movementUseCase = new MovementUseCase(movementRepository);
 
 export class MovementController {
-  getAllMovements = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllMovements = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as MovementParams;
     return await movementUseCase.listMovement({
       ...params,
@@ -66,7 +66,7 @@ export class MovementController {
     }
   };
 
-  detailMovement = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailMovement = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return movementUseCase.detailMovement(id, request.user.id);
   };

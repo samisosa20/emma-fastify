@@ -190,7 +190,7 @@ export class MovementPrismaRepository implements IMovementRepository {
   public async listMovement(
     params: CommonParamsPaginate & MovementsParams
   ): Promise<{ content: Movement[]; meta: Paginate }> {
-    const { deleted, size, page, category, userId, year, month, day, weekNumber, badgeId, ...restParams } = params;
+    const { deleted: _deleted, size, page, category: _category, userId, year, month, day, weekNumber: _weekNumber, badgeId, ...restParams } = params;
     const [content, meta] = await prisma.movement
       .paginate({
         where: {
@@ -473,7 +473,7 @@ export class MovementPrismaRepository implements IMovementRepository {
       });
 
       if (movement) {
-        const { originalOrPairedMovement, relatedTransferMovements, ...res } =
+        const { originalOrPairedMovement: _orig, relatedTransferMovements: _rel, ...res } =
           movement;
         movementAdjust = { ...res, transferIn: {}, transferOut: {} };
         movementAdjust.transferOut = movement?.originalOrPairedMovement ?? {};
@@ -613,8 +613,6 @@ export class MovementPrismaRepository implements IMovementRepository {
 
       const oldMovements: APIMovementsResponse[] =
         await movementsResponse.json();
-
-      let count = 0;
 
       // ⚡ Bolt: Bulk fetch all metadata for the user in parallel to eliminate N+1 queries in the loop.
       const [userAccounts, userCategories, userEvents, userInvestments] =

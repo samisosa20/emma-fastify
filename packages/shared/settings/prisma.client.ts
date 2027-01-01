@@ -2,7 +2,6 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { pagination } from "prisma-extension-pagination";
-import mariadb from "mariadb"; //
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {

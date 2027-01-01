@@ -1,4 +1,3 @@
-import { User } from "packages/user/domain/user";
 
 export const formatErrorMessage = (error: any) => {
   if (error.issues) {

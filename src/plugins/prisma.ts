@@ -18,7 +18,7 @@ declare module "@fastify/jwt" {
   }
 }
 
-const prismaPlugin: FastifyPluginAsync = fp(async (server, options) => {
+const prismaPlugin: FastifyPluginAsync = fp(async (server, _options) => {
   await prisma.$connect();
 
   // Make Prisma Client available through the fastify server instance: server.prisma

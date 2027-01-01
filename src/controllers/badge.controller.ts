@@ -17,7 +17,7 @@ const badgeRepository = new BadgePrismaRepository();
 const badgeUseCase = new BadgeUseCase(badgeRepository);
 
 export class BadgeController {
-  getAllBadges = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllBadges = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as BadgeParams;
 
     return await badgeUseCase.listBadge(params);
@@ -76,7 +76,7 @@ export class BadgeController {
     }
   };
 
-  detailBadge = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailBadge = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return badgeUseCase.detailBadge(id);
   };

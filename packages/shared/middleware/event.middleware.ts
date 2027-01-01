@@ -4,7 +4,7 @@ import { EventCreateInput, EventUpdateInput } from "../validations";
 
 export const validateEventCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await EventCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validateEventCreate = async (
 
 export const validateEventUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await EventUpdateInput.parseAsync(request.body);

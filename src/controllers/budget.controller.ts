@@ -6,18 +6,11 @@ import { BudgetUseCase } from "packages/budget/application/budget.use-case";
 import { BudgetPrismaRepository } from "packages/budget/infrastructure/budget.repository";
 import { CreateBudget, ParamsBudget } from "packages/budget/domain/budget";
 
-type BudgetParams = {
-  page: number;
-  deleted?: "1" | "0";
-  size?: number;
-  // Agrega aquí otros parámetros de consulta específicos para Budget si son necesarios
-};
-
 const budgetRepository = new BudgetPrismaRepository();
 const budgetUseCase = new BudgetUseCase(budgetRepository);
 
 export class BudgetController {
-  getAllBudgets = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllBudgets = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as ParamsBudget;
     return await budgetUseCase.listBudget({
       ...params,
@@ -66,7 +59,7 @@ export class BudgetController {
     }
   };
 
-  detailBudget = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailBudget = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return budgetUseCase.detailBudget(id, request.user.id);
   };
@@ -80,11 +73,11 @@ export class BudgetController {
     return result;
   };
 
-  importBudgets = async (request: FastifyRequest, reply: FastifyReply) => {
+  importBudgets = async (request: FastifyRequest, _reply: FastifyReply) => {
     return budgetUseCase.importBudgets(request.user.id);
   };
 
-  listBudgetByYear = async (request: FastifyRequest, reply: FastifyReply) => {
+  listBudgetByYear = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as ParamsBudget;
     return budgetUseCase.listBudgetByYear({
       ...params,

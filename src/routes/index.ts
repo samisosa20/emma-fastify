@@ -18,7 +18,7 @@ const routes: FastifyPluginAsync = async (fastify) => {
         },
       },
     },
-    async (request, reply) => {
+    async (_request, _reply) => {
       return { message: "Hello, Emma!" };
     }
   );

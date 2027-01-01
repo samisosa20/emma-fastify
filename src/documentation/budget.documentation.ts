@@ -51,6 +51,8 @@ const budgetObjectSchema: SchemaDefault[] = [
     properties: {
       id: { type: "string" },
       name: { type: "string" },
+      color: { type: "string" },
+      icon: { type: "string" },
     },
   },
   { name: "createdAt", type: "string", body: false, private: false },
@@ -78,6 +80,18 @@ const comparativeBudgetObjectSchema: SchemaDefault[] = [
   },
   {
     name: "category",
+    type: "object",
+    body: false,
+    private: false,
+    properties: {
+      id: { type: "string" },
+      name: { type: "string" },
+      color: { type: "string" },
+      icon: { type: "string" },
+    },
+  },
+  {
+    name: "period",
     type: "object",
     body: false,
     private: false,

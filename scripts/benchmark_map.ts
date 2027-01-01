@@ -7,7 +7,7 @@ console.log(`Benchmarking Map construction with array size ${arraySize} over ${i
 
 console.time("new Map(data.map)");
 for (let i = 0; i < iterations; i++) {
-  const map = new Map(data.map(item => [item.id, item]));
+  new Map(data.map(item => [item.id, item]));
 }
 console.timeEnd("new Map(data.map)");
 

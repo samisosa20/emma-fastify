@@ -41,6 +41,7 @@ export type BudgetCompare = {
   id: string;
   category: any;
   badge: any;
+  period?: any;
   year: number;
   planned: Prisma.Decimal | number;
   executed: Prisma.Decimal | number;

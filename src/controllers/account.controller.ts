@@ -18,7 +18,7 @@ const accountRepository = new AccountPrismaRepository();
 const accountUseCase = new AccountUseCase(accountRepository);
 
 export class AccountController {
-  getAllAccounts = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllAccounts = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as AccountParams;
     return await accountUseCase.listAccount(params, request.user.id);
   };
@@ -60,7 +60,7 @@ export class AccountController {
     }
   };
 
-  detailAccount = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailAccount = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return accountUseCase.detailAccount(id, request.user.id);
   };

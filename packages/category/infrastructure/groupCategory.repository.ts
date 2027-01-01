@@ -6,7 +6,6 @@ import {
   CommonParamsPaginate,
   Paginate,
   ErrorMessage,
-  handleShowDeleteData,
 } from "packages/shared";
 
 export class GroupCategoryPrismaRepository implements IGroupCategoryRepository {

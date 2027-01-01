@@ -17,7 +17,7 @@ const eventRepository = new EventPrismaRepository();
 const eventUseCase = new EventUseCase(eventRepository);
 
 export class EventController {
-  getAllEvents = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllEvents = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as EventParams;
     return await eventUseCase.listEvent({ ...params, userId: request.user.id });
   };
@@ -53,7 +53,7 @@ export class EventController {
     }
   };
 
-  detailEvent = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailEvent = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return eventUseCase.detailEvent(id, request.user.id);
   };

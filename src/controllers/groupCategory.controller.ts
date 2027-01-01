@@ -19,7 +19,7 @@ const groupCategoryUseCase = new GroupCategoryUseCase(groupCategoryRepository);
 export class GroupCategoryController {
   getAllGroupCategories = async (
     request: FastifyRequest,
-    reply: FastifyReply
+    _reply: FastifyReply
   ) => {
     const params = request.query as GroupCategoryParams;
     return await groupCategoryUseCase.listGroupCategory(params);
@@ -86,7 +86,7 @@ export class GroupCategoryController {
 
   detailGroupCategory = async (
     request: FastifyRequest,
-    reply: FastifyReply
+    _reply: FastifyReply
   ) => {
     const { id } = request.params as { id: string };
     return groupCategoryUseCase.detailGroupCategory(id);

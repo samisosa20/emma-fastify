@@ -11,7 +11,7 @@ import {
 
 export const validateInvestmentId = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const params = await InvestmentIdParams.parseAsync(request.params);
@@ -23,7 +23,7 @@ export const validateInvestmentId = async (
 
 export const validateAppreciationId = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const params = await AppreciationIdParams.parseAsync(request.params);
@@ -35,7 +35,7 @@ export const validateAppreciationId = async (
 
 export const validateInvestmentCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await InvestmentCreateInput.parseAsync(request.body);
@@ -47,7 +47,7 @@ export const validateInvestmentCreate = async (
 
 export const validateInvestmentUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await InvestmentUpdateInput.parseAsync(request.body);
@@ -59,7 +59,7 @@ export const validateInvestmentUpdate = async (
 
 export const validateAppreciationCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await AppreciationCreateInput.parseAsync(request.body);
@@ -71,7 +71,7 @@ export const validateAppreciationCreate = async (
 
 export const validateAppreciationUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await AppreciationUpdateInput.parseAsync(request.body);

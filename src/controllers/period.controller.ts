@@ -17,7 +17,7 @@ const periodRepository = new PeriodPrismaRepository();
 const periodUseCase = new PeriodUseCase(periodRepository);
 
 export class PeriodController {
-  getAllPeriods = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllPeriods = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as PeriodParams;
     return await periodUseCase.listPeriod(params);
   };
@@ -73,7 +73,7 @@ export class PeriodController {
     }
   };
 
-  detailPeriod = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailPeriod = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return periodUseCase.detailPeriod(id);
   };

@@ -7,12 +7,6 @@ async function main() {
   // we perform a structural verification of the repository method.
 
   const repo = new HeritagePrismaRepository();
-  const params = {
-    year: 2024,
-    userId: "test-user",
-    size: 10,
-    page: 1
-  };
 
   console.log("Repository initialized.");
   console.log("Checking listHeritage structure...");

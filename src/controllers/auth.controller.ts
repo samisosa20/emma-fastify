@@ -59,7 +59,7 @@ export class AuthController {
         expiresIn: `${process.env.JWT_EXPIRES_IN}`,
       });
 
-      const { id, ...userWithOutId } = newUser;
+      const { id: _id, ...userWithOutId } = newUser;
 
       reply.send({ ...userWithOutId, token });
     } catch (error: any) {
@@ -96,7 +96,7 @@ export class AuthController {
       groupCategoryUseCase.listGroupCategory({ page: 0 }),
     ]);
 
-    const { id, ...data } = login;
+    const { id: _id, ...data } = login;
 
     reply.send({
       accountsType: accountsType.content,
@@ -124,7 +124,7 @@ export class AuthController {
       const tokenJwt = this.fastify.jwt.sign(confirmation, {
         expiresIn: `${process.env.JWT_EXPIRES_IN}`,
       });
-      const { id, ...userWithOutId } = confirmation;
+      const { id: _id, ...userWithOutId } = confirmation;
 
       reply.send({ ...userWithOutId, token: tokenJwt });
 

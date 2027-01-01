@@ -17,7 +17,7 @@ const investmentRepository = new InvestmentPrismaRepository();
 const investmentUseCase = new InvestmentUseCase(investmentRepository);
 
 export class InvestmentController {
-  getAllInvestments = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllInvestments = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as InvestmentParams;
     return await investmentUseCase.listInvestment({
       ...params,
@@ -63,7 +63,7 @@ export class InvestmentController {
     }
   };
 
-  detailInvestment = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailInvestment = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return investmentUseCase.detailInvestment(id, request.user.id);
   };

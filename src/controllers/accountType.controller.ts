@@ -17,7 +17,7 @@ const accountTypeRepository = new AccountTypePrismaRepository();
 const accountTypeUseCase = new AccountTypeUseCase(accountTypeRepository);
 
 export class AccountTypeController {
-  getAllAccountTypes = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllAccountTypes = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as AccountTypeParams;
     return await accountTypeUseCase.listAccountType(params);
   };
@@ -76,7 +76,7 @@ export class AccountTypeController {
     }
   };
 
-  detailAccountType = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailAccountType = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return accountTypeUseCase.detailAccountType(id);
   };

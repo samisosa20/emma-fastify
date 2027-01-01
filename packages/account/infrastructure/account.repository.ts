@@ -40,7 +40,7 @@ export class AccountPrismaRepository implements IAccountRepository {
     data: CreateAccount
   ): Promise<Account | ErrorMessage> {
     try {
-      const { badgeId, typeId, userId, ...restData } = data;
+      const { badgeId: _badgeId, typeId: _typeId, userId: _userId, ...restData } = data;
       const newAccount = await prisma.account.create({
         data: {
           ...restData,
@@ -191,7 +191,7 @@ export class AccountPrismaRepository implements IAccountRepository {
         });
       }
 
-      const { badgeId, typeId, userId: _, ...restData } = data;
+      const { badgeId: _badgeId, typeId: _typeId, userId: _, ...restData } = data;
       const updatedAccount = await prisma.account.update({
         where: {
           id,

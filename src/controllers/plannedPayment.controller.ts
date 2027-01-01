@@ -21,7 +21,7 @@ const plannedPaymentUseCase = new PlannedPaymentUseCase(
 export class PlannedPaymentController {
   getAllPlannedPayments = async (
     request: FastifyRequest,
-    reply: FastifyReply
+    _reply: FastifyReply
   ) => {
     const params = request.query as PlannedPaymentParams;
     return await plannedPaymentUseCase.listPlannedPayment({

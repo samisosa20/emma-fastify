@@ -4,7 +4,7 @@ import { PeriodCreateInput, PeriodUpdateInput } from "../validations"; // Asegú
 
 export const validatePeriodCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await PeriodCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validatePeriodCreate = async (
 
 export const validatePeriodUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await PeriodUpdateInput.parseAsync(request.body);

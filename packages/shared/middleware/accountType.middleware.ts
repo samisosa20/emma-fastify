@@ -4,7 +4,7 @@ import { AccountTypeCreateInput, AccountTypeUpdateInput } from "../validations";
 
 export const validateAccountTypeCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await AccountTypeCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validateAccountTypeCreate = async (
 
 export const validateAccountTypeUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await AccountTypeUpdateInput.parseAsync(request.body);

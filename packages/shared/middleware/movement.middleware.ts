@@ -4,7 +4,7 @@ import { MovementCreateInput, MovementUpdateInput } from "../validations";
 
 export const validateMovementCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await MovementCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validateMovementCreate = async (
 
 export const validateMovementUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await MovementUpdateInput.parseAsync(request.body);

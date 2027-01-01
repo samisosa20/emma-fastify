@@ -7,7 +7,7 @@ import {
 
 export const validateGroupCategoryCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await GroupCategoryCreateInput.parseAsync(request.body);
@@ -19,7 +19,7 @@ export const validateGroupCategoryCreate = async (
 
 export const validateGroupCategoryUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await GroupCategoryUpdateInput.parseAsync(request.body);

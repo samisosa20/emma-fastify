@@ -7,7 +7,7 @@ import {
 
 export const validatePlannedPaymentCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await PlannedPaymentCreateInput.parseAsync(request.body);
@@ -19,7 +19,7 @@ export const validatePlannedPaymentCreate = async (
 
 export const validatePlannedPaymentUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await PlannedPaymentUpdateInput.parseAsync(request.body);

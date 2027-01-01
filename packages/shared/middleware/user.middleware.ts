@@ -10,7 +10,7 @@ import {
 
 export const validateUserRegister = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await UserCreateInput.parseAsync(request.body);
@@ -22,7 +22,7 @@ export const validateUserRegister = async (
 
 export const validateUserLogin = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await UserLoginInput.parseAsync(request.body);
@@ -34,7 +34,7 @@ export const validateUserLogin = async (
 
 export const validateUserConfirmEmail = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const query = await UserConfirmEmailInput.parseAsync(request.query);
@@ -46,7 +46,7 @@ export const validateUserConfirmEmail = async (
 
 export const validateUserResendEmail = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await UserResendEmailInput.parseAsync(request.body);
@@ -58,7 +58,7 @@ export const validateUserResendEmail = async (
 
 export const validateUserRecoveryPassword = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await UserRecoveryPasswordInput.parseAsync(request.body);

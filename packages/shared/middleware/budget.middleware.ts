@@ -4,7 +4,7 @@ import { BudgetCreateInput, BudgetUpdateInput } from "../validations";
 
 export const validateBudgetCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await BudgetCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validateBudgetCreate = async (
 
 export const validateBudgetUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await BudgetUpdateInput.parseAsync(request.body);

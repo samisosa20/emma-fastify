@@ -10,7 +10,7 @@ import {
 
 export const validateReportMovements = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const query = await ReportMovementsQuery.parseAsync(request.query);
@@ -22,7 +22,7 @@ export const validateReportMovements = async (
 
 export const validateReportAccountBalance = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const params = await ReportAccountBalanceParams.parseAsync(request.params);
@@ -34,7 +34,7 @@ export const validateReportAccountBalance = async (
 
 export const validateReportCategoryStats = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const params = await ReportCategoryStatsParams.parseAsync(request.params);
@@ -46,7 +46,7 @@ export const validateReportCategoryStats = async (
 
 export const validateReportBalanceHistory = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const query = await ReportBalanceHistoryQuery.parseAsync(request.query);
@@ -58,7 +58,7 @@ export const validateReportBalanceHistory = async (
 
 export const validateReportIncomeDistribution = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const query = await ReportIncomeDistributionQuery.parseAsync(request.query);

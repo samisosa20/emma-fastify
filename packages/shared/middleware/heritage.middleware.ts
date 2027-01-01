@@ -4,7 +4,7 @@ import { HeritageCreateInput, HeritageUpdateInput } from "../validations";
 
 export const validateHeritageCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await HeritageCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validateHeritageCreate = async (
 
 export const validateHeritageUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await HeritageUpdateInput.parseAsync(request.body);

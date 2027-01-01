@@ -3,7 +3,6 @@ import { Prisma } from "@prisma/client";
 import {
   Investment,
   CreateInvestment,
-  CreateInvestmentAppreciation,
   ExtraInfoInvestment,
 } from "../domain/investment";
 import { IInvestmentRepository } from "../domain/interfaces/investment.interfaces";
@@ -36,20 +35,6 @@ type APIInvestmentItem = {
   created_at: string;
   updated_at: string;
 };
-
-// Define el tipo para un solo objeto de inversión de la API externa
-type APIAppreciationItem = {
-  amount: number;
-  date_appreciation: string;
-  investment: {
-    name: string;
-  };
-  created_at: string;
-  updated_at: string;
-};
-
-// El tipo de respuesta para el endpoint /appreciations
-type APIAppreciationResponse = APIAppreciationItem[];
 
 export class InvestmentPrismaRepository implements IInvestmentRepository {
   public async addInvestment(

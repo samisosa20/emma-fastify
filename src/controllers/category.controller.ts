@@ -18,7 +18,7 @@ const categoryRepository = new CategoryPrismaRepository();
 const categoryUseCase = new CategoryUseCase(categoryRepository);
 
 export class CategoryController {
-  getAllCategories = async (request: FastifyRequest, reply: FastifyReply) => {
+  getAllCategories = async (request: FastifyRequest, _reply: FastifyReply) => {
     const params = request.query as CategoryParams;
     return await categoryUseCase.listCategories(params, request.user.id);
   };
@@ -54,7 +54,7 @@ export class CategoryController {
     }
   };
 
-  detailCategory = async (request: FastifyRequest, reply: FastifyReply) => {
+  detailCategory = async (request: FastifyRequest, _reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     return categoryUseCase.detailCategory(id, request.user.id);
   };

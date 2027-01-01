@@ -100,7 +100,7 @@ export class UserRepositoryPrismaPostgres implements IUserRepository {
           }
         }
       }
-      const { currentPassword, confirmPassword, ...userWithoutPasswordValid } =
+      const { currentPassword: _currentPassword, confirmPassword: _confirmPassword, ...userWithoutPasswordValid } =
         user;
 
       const updatedUser = await prisma.user.update({
@@ -204,7 +204,7 @@ export class UserRepositoryPrismaPostgres implements IUserRepository {
       };
     }
 
-    const { password: pssd, Category, ...userWithOutPassword } = user;
+    const { password: _pssd, Category, ...userWithOutPassword } = user;
 
     return { ...userWithOutPassword, transferId: Category[0].id };
   }
@@ -268,7 +268,7 @@ export class UserRepositoryPrismaPostgres implements IUserRepository {
       where: { id: storedToken.id },
     });
 
-    const { password: pssd, Category, ...userWithOutPassword } = user;
+    const { password: _pssd, Category, ...userWithOutPassword } = user;
 
     return { ...userWithOutPassword, transferId: Category[0].id };
   }

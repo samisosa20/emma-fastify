@@ -19,7 +19,7 @@ const appreciationUseCase = new AppreciationUseCase(appreciationRepository);
 export class AppreciationController {
   getAllAppreciations = async (
     request: FastifyRequest,
-    reply: FastifyReply
+    _reply: FastifyReply
   ) => {
     const params = request.query as AppreciationParams;
     return await appreciationUseCase.listAppreciation(params, request.user.id);
@@ -72,8 +72,8 @@ export class AppreciationController {
     }
   };
 
-  detailAppreciation = async (request: FastifyRequest, reply: FastifyReply) => {
-    const { id, appreciationId } = request.params as {
+  detailAppreciation = async (request: FastifyRequest, _reply: FastifyReply) => {
+    const { id: _id, appreciationId } = request.params as {
       id: string;
       appreciationId: string;
     };

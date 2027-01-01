@@ -4,7 +4,7 @@ import { CategoryCreateInput, CategoryUpdateInput } from "../validations";
 
 export const validateCategoryCreate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await CategoryCreateInput.parseAsync(request.body);
@@ -16,7 +16,7 @@ export const validateCategoryCreate = async (
 
 export const validateCategoryUpdate = async (
   request: FastifyRequest,
-  reply: FastifyReply
+  _reply: FastifyReply
 ) => {
   try {
     const body = await CategoryUpdateInput.parseAsync(request.body);

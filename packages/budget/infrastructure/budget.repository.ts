@@ -9,7 +9,7 @@ import {
 import { IBudgetRepository } from "../domain/interfaces/budget.interfaces";
 
 import prisma from "packages/shared/settings/prisma.client";
-import { CommonParamsPaginate, Paginate, ErrorMessage } from "packages/shared";
+import { CommonParamsPaginate, ErrorMessage } from "packages/shared";
 import { APIResponse } from "packages/badge/infrastructure/badge.repository";
 import { Prisma } from "@prisma/client";
 
@@ -164,6 +164,7 @@ export class BudgetPrismaRepository implements IBudgetRepository {
         year: b.year,
         badge: b.badge,
         category: b.category,
+        period: b.period,
         planned,
         executed,
         difference,

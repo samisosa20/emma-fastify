@@ -150,18 +150,22 @@ model GroupCategory {
 }
 
 model Badge {
-  id          String       @id @default(uuid())
-  name        String
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  code        String
-  symbol      String?      @default("$") @db.VarChar(5)
-  flag        String?      @db.VarChar(50)
-  accounts    Account[]
-  budgets     Budget[]
-  heritages   Heritage[]
-  investments Investment[]
-  users       User[]
+  id              String       @id @default(uuid())
+  name            String
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  code            String
+  symbol          String?      @default("$") @db.VarChar(5)
+  flag            String?      @db.VarChar(50)
+  accounts        Account[]
+  budgets         Budget[]
+  budgetsAsBase   Budget[]     @relation("BudgetBaseBadge")
+  heritages       Heritage[]
+  investments     Investment[]
+  movementsAsBase Movement[]   @relation("MovementBaseBadge")
+  fxRatesFrom     FxRate[]     @relation("FxRateFromBadge")
+  fxRatesTo       FxRate[]     @relation("FxRateToBadge")
+  users           User[]
 }
 
 model Event {
@@ -231,6 +235,10 @@ model Movement {
   description              String?
   amount                   Decimal     @db.Decimal(15, 2)
   trm                      Decimal     @default(1.00000) @db.Decimal(15, 5)
+  baseBadgeId              String?
+  amountBase               Decimal?    @db.Decimal(15, 2)
+  fxRateUsed               Decimal?    @db.Decimal(18, 8)
+  fxRateAt                 DateTime?
   datePurchase             DateTime
   transferId               String?
   eventId                  String?
@@ -240,6 +248,7 @@ model Movement {
   updatedAt                DateTime    @updatedAt
   addWithdrawal            Boolean     @default(false)
   account                  Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  baseBadge                Badge?      @relation("MovementBaseBadge", fields: [baseBadgeId], references: [id])
   category                 Category    @relation(fields: [categoryId], references: [id])
   event                    Event?      @relation(fields: [eventId], references: [id])
   investment               Investment? @relation(fields: [investmentId], references: [id])
@@ -248,6 +257,7 @@ model Movement {
   user                     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([accountId], map: "Movement_accountId_fkey")
+  @@index([baseBadgeId], map: "Movement_baseBadgeId_fkey")
   @@index([categoryId], map: "Movement_categoryId_fkey")
   @@index([eventId], map: "Movement_eventId_fkey")
   @@index([investmentId], map: "Movement_investmentId_fkey")
@@ -296,24 +306,49 @@ model InvestmentAppreciation {
 }
 
 model Budget {
-  id         String   @id @default(uuid())
-  categoryId String
-  amount     Decimal  @db.Decimal(15, 2)
-  badgeId    String
-  periodId   String
-  year       Int
-  userId     String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  badge      Badge    @relation(fields: [badgeId], references: [id])
-  category   Category @relation(fields: [categoryId], references: [id])
-  period     Period   @relation(fields: [periodId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String    @id @default(uuid())
+  categoryId     String
+  amount         Decimal   @db.Decimal(15, 2)
+  badgeId        String
+  isConsolidated Boolean   @default(true)
+  baseBadgeId    String?
+  amountBase     Decimal?  @db.Decimal(15, 2)
+  fxRateUsed     Decimal?  @db.Decimal(18, 8)
+  fxRateAt       DateTime?
+  periodId       String
+  year           Int
+  userId         String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  badge          Badge     @relation(fields: [badgeId], references: [id])
+  baseBadge      Badge?    @relation("BudgetBaseBadge", fields: [baseBadgeId], references: [id])
+  category       Category  @relation(fields: [categoryId], references: [id])
+  period         Period    @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, categoryId, periodId, year, badgeId], map: "Budget_user_cat_period_year_badge_key")
   @@index([badgeId], map: "Budget_badgeId_fkey")
+  @@index([baseBadgeId], map: "Budget_baseBadgeId_fkey")
   @@index([categoryId], map: "Budget_categoryId_fkey")
   @@index([periodId], map: "Budget_periodId_fkey")
   @@index([userId], map: "Budget_userId_fkey")
+  @@index([userId, year, isConsolidated], map: "Budget_userId_year_isConsolidated_idx")
+}
+
+model FxRate {
+  id          String   @id @default(uuid())
+  fromBadgeId String
+  toBadgeId   String
+  rate        Decimal  @db.Decimal(18, 8)
+  effectiveAt DateTime @db.Date
+  source      String   @default("api") @db.VarChar(50)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  fromBadge   Badge    @relation("FxRateFromBadge", fields: [fromBadgeId], references: [id])
+  toBadge     Badge    @relation("FxRateToBadge", fields: [toBadgeId], references: [id])
+
+  @@unique([fromBadgeId, toBadgeId, effectiveAt], map: "FxRate_from_to_date_key")
+  @@index([fromBadgeId, toBadgeId], map: "FxRate_pair_idx")
 }
 
 view vw_dailyexpensive {

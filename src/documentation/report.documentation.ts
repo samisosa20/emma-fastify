@@ -286,6 +286,11 @@ export const incomeDistributionReportDocumentation: FastifySchema = {
   querystring: {
     type: "object",
     properties: {
+      period: {
+        type: "string",
+        enum: ["monthly", "yearly"],
+        description: "Periodo de análisis (monthly o yearly)",
+      },
       badgeId: {
         type: "string",
         description: "Id de la divisa (insignia/badge). Si no se envía se usa la predeterminada del usuario.",

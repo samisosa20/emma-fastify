@@ -12,6 +12,7 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:generate": "prisma generate",
+    "test": "node --import tsx --test tests/**/*.test.ts",
     "start": "node -r tsconfig-paths/register dist/src/index.js"
   },
   "author": "Sammy Guttman",

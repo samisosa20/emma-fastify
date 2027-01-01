@@ -193,3 +193,35 @@ export const getProfileDocumentation: FastifySchema = {
     ...errorDocumentation,
   },
 };
+
+export const updateBaseBadgeDocumentation: FastifySchema = {
+  description:
+    "Actualizar la divisa base de referencia del usuario sin alterar snapshots históricos de periodos cerrados",
+  tags: ["Auth"],
+  body: {
+    type: "object",
+    required: ["badgeId"],
+    properties: {
+      badgeId: { type: "string", format: "uuid" },
+    },
+  },
+  response: {
+    200: {
+      type: "object",
+      properties: {
+        badgeId: { type: "string" },
+        badge: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            code: { type: "string" },
+            name: { type: "string" },
+            symbol: { type: ["string", "null"] },
+            flag: { type: ["string", "null"] },
+          },
+        },
+      },
+    },
+    ...errorDocumentation,
+  },
+};

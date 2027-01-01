@@ -5,6 +5,8 @@ import { formatErrorMessage } from "@lib";
 import { BudgetUseCase } from "packages/budget/application/budget.use-case";
 import { BudgetPrismaRepository } from "packages/budget/infrastructure/budget.repository";
 import { CreateBudget, ParamsBudget } from "packages/budget/domain/budget";
+import { fxService } from "packages/fx/application/fx.service";
+import prisma from "packages/shared/settings/prisma.client";
 
 const budgetRepository = new BudgetPrismaRepository();
 const budgetUseCase = new BudgetUseCase(budgetRepository);
@@ -16,6 +18,21 @@ export class BudgetController {
       ...params,
       userId: request.user.id,
     });
+  };
+
+  getConsolidatedBudgets = async (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => {
+    const params = request.query as ParamsBudget;
+    const result = await budgetUseCase.getConsolidatedBudgets({
+      ...params,
+      userId: request.user.id,
+    });
+    if ("statusCode" in result) {
+      return reply.status(Number(result.statusCode)).send(result);
+    }
+    return result;
   };
 
   addBudget = async (request: FastifyRequest, reply: FastifyReply) => {
@@ -83,5 +100,49 @@ export class BudgetController {
       ...params,
       userId: request.user.id,
     });
+  };
+
+  getFxRate = async (request: FastifyRequest, reply: FastifyReply) => {
+    const { fromBadgeId, toBadgeId, date } = request.query as {
+      fromBadgeId: string;
+      toBadgeId?: string;
+      date?: string;
+    };
+
+    const [fromBadge, resolvedToBadge] = await Promise.all([
+      prisma.badge.findUnique({
+        where: { id: fromBadgeId },
+        select: { id: true, code: true },
+      }),
+      toBadgeId
+        ? prisma.badge.findUnique({
+            where: { id: toBadgeId },
+            select: { id: true, code: true },
+          })
+        : fxService.resolveUserBaseBadge(request.user.id),
+    ]);
+
+    if (!fromBadge || !resolvedToBadge) {
+      return reply.status(404).send({
+        statusCode: 404,
+        error: "Not Found",
+        message: "Currency badge not found",
+      });
+    }
+
+    const parsedDate = date ? new Date(date) : new Date();
+    const targetDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+    const fx = await fxService.getRate(fromBadge.id, resolvedToBadge.id, targetDate);
+
+    return {
+      fromBadgeId: fromBadge.id,
+      toBadgeId: resolvedToBadge.id,
+      fromCode: fromBadge.code,
+      toCode: resolvedToBadge.code,
+      rate: fx ? Number(fx.rate.toDecimalPlaces(8).toString()) : null,
+      fxRateAt: fx ? fx.fxRateAt.toISOString() : null,
+      source: fx ? fx.source : null,
+      isEstimated: fx ? fx.isEstimated : true,
+    };
   };
 }

@@ -1,5 +1,7 @@
 import { FastifyRequest, FastifyReply, FastifyInstance } from "fastify";
 import { type User } from "@prisma/client";
+import prisma from "packages/shared/settings/prisma.client";
+import { invalidateUserSessionCache } from "packages/shared/settings/metadata.cache";
 
 import { formatErrorMessage } from "@lib";
 import { UserRepositoryPrismaPostgres } from "packages/user/infrastructure/user.repository";
@@ -189,5 +191,31 @@ export class AuthController {
     }
 
     return user;
+  };
+
+  updateBaseBadge = async (request: FastifyRequest, reply: FastifyReply) => {
+    const { badgeId } = request.body as { badgeId: string };
+    const userId = request.user.id;
+
+    const badge = await prisma.badge.findUnique({
+      where: { id: badgeId },
+      select: { id: true, code: true, name: true, symbol: true, flag: true },
+    });
+
+    if (!badge) {
+      return reply.status(404).send({
+        statusCode: 404,
+        error: "Not Found",
+        message: "Badge not found",
+      });
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { badgeId: badge.id },
+    });
+    invalidateUserSessionCache(userId);
+
+    return { badgeId: badge.id, badge };
   };
 }

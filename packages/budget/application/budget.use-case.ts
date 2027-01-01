@@ -4,6 +4,7 @@ import {
   Budget,
   BudgetCompare,
   BudgetSummaryByBadge,
+  ConsolidatedBudgetsResponse,
   CreateBudget,
   ParamsBudget,
 } from "../domain/budget";
@@ -21,6 +22,12 @@ export class BudgetUseCase {
 
   public async listBudget(params: ParamsBudget): Promise<BudgetCompare[]> {
     return await this.badgeRepository.listBudget(params);
+  }
+
+  public async getConsolidatedBudgets(
+    params: ParamsBudget
+  ): Promise<ConsolidatedBudgetsResponse | ErrorMessage> {
+    return await this.badgeRepository.getConsolidatedBudgets(params);
   }
 
   public async updateBudget(

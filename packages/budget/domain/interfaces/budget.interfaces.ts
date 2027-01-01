@@ -3,6 +3,7 @@ import {
   Budget,
   BudgetCompare,
   BudgetSummaryByBadge,
+  ConsolidatedBudgetsResponse,
   CreateBudget,
   ParamsBudget,
 } from "../budget";
@@ -10,6 +11,9 @@ import {
 export interface IBudgetRepository {
   addBudget(data: CreateBudget): Promise<Budget | ErrorMessage>;
   listBudget(params: ParamsBudget): Promise<BudgetCompare[]>;
+  getConsolidatedBudgets(
+    params: ParamsBudget
+  ): Promise<ConsolidatedBudgetsResponse | ErrorMessage>;
   updateBudget(
     id: string,
     account: Partial<CreateBudget>,

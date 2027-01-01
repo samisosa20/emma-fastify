@@ -13,6 +13,7 @@ export type ReportParams = {
   userId?: string;
   date?: string;
   month?: number;
+  period?: "monthly" | "yearly";
   accountId?: string;
   categoryId?: string;
   endDate?: string;

@@ -188,6 +188,7 @@ export class ReportController {
         badgeId?: string;
         year?: number;
         month?: number;
+        period?: "monthly" | "yearly";
       };
       const user = request.user;
       const effectiveBadgeId = await this.getEffectiveBadgeId(
@@ -199,6 +200,7 @@ export class ReportController {
         userId: user.id,
         year: query.year,
         month: query.month,
+        period: query.period,
         badgeId: effectiveBadgeId,
       });
 

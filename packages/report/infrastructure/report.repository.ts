@@ -470,10 +470,15 @@ export class ReportPrismaRepository implements IReportRepository {
     params: ReportParams
   ): Promise<ReportIncomeDistribution | ErrorMessage> {
     const year = params.year ?? new Date().getFullYear();
-    const month = params.month ?? (new Date().getMonth() + 1);
+    const isYearly = params.period === "yearly";
+    const month = params.month ?? new Date().getMonth() + 1;
 
-    const startDate = new Date(year, month - 1, 1);
-    const endDate = new Date(year, month, 0, 23, 59, 59, 999);
+    const startDate = isYearly
+      ? new Date(year, 0, 1)
+      : new Date(year, month - 1, 1);
+    const endDate = isYearly
+      ? new Date(year, 11, 31, 23, 59, 59, 999)
+      : new Date(year, month, 0, 23, 59, 59, 999);
 
     const badgeId = params.badgeId!;
     const userId = params.userId!;

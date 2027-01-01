@@ -1,5 +1,7 @@
 import cron from "node-cron";
+import { Prisma } from "@prisma/client";
 import prisma from "packages/shared/settings/prisma.client";
+import { fxService } from "packages/fx/application/fx.service";
 
 // Ejecutar todos los días a las 05:00 AM
 cron.schedule("0 5 * * *", async () => {
@@ -16,6 +18,9 @@ cron.schedule("0 5 * * *", async () => {
         specificDay: currentDay,
         OR: [{ endDate: null }, { endDate: { gte: today } }],
       },
+      include: {
+        account: { select: { badgeId: true } },
+      },
     });
 
     if (!plannedPayments.length) {
@@ -27,18 +32,42 @@ cron.schedule("0 5 * * *", async () => {
       `📋 Se encontraron ${plannedPayments.length} pagos planificados.`
     );
 
-    // 2️⃣ Mapearlos a nuevos movimientos
-    const newMovements = plannedPayments.map((pp: any) => ({
-      accountId: pp.accountId,
-      categoryId: pp.categoryId,
-      description: pp.description,
-      amount: pp.amount,
-      trm: 1,
-      datePurchase: new Date(),
-      userId: pp.userId,
-      investmentId: pp.investmentId ?? null,
-      addWithdrawal: Boolean(pp.addWithdrawal),
-    }));
+    // 2️⃣ Mapearlos a nuevos movimientos con snapshot FX
+    const userBaseCache = new Map<string, string | null>();
+    const newMovements = await Promise.all(
+      plannedPayments.map(async (pp: any) => {
+        let baseBadgeId = userBaseCache.get(pp.userId);
+        if (baseBadgeId === undefined) {
+          const base = await fxService.resolveUserBaseBadge(pp.userId);
+          baseBadgeId = base?.id ?? null;
+          userBaseCache.set(pp.userId, baseBadgeId);
+        }
+
+        const fx =
+          baseBadgeId && pp.account?.badgeId
+            ? await fxService.getRate(pp.account.badgeId, baseBadgeId, today)
+            : null;
+
+        return {
+          accountId: pp.accountId,
+          categoryId: pp.categoryId,
+          description: pp.description,
+          amount: pp.amount,
+          trm: 1,
+          baseBadgeId: baseBadgeId && fx ? baseBadgeId : null,
+          amountBase:
+            baseBadgeId && fx
+              ? new Prisma.Decimal(pp.amount).mul(fx.rate).toDecimalPlaces(2)
+              : null,
+          fxRateUsed: fx ? fx.rate : null,
+          fxRateAt: fx ? fx.fxRateAt : null,
+          datePurchase: today,
+          userId: pp.userId,
+          investmentId: pp.investmentId ?? null,
+          addWithdrawal: Boolean(pp.addWithdrawal),
+        };
+      })
+    );
 
     // 3️⃣ Insertar todos los movimientos
     await prisma.movement.createMany({

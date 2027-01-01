@@ -7,6 +7,8 @@ export const BudgetCreateInput = z.object({
   categoryId: z.uuid({ message: "categoryId is required" }),
   badgeId: z.uuid({ message: "badgeId is required" }),
   periodId: z.uuid({ message: "periodId is required" }),
+  isConsolidated: z.boolean().optional().default(true),
+  fxRateUsed: z.number().positive({ message: "fxRateUsed must be positive" }).optional(),
 }) satisfies z.Schema<Omit<Prisma.BudgetUncheckedCreateInput, "userId">>;
 
 export const BudgetUpdateInput = BudgetCreateInput.partial();

@@ -6,7 +6,9 @@ import {
 } from "../domain/movement";
 import { IMovementRepository } from "../domain/interfaces/movement.interfaces";
 
+import { Prisma } from "@prisma/client";
 import prisma from "packages/shared/settings/prisma.client";
+import { fxService } from "packages/fx/application/fx.service";
 import {
   CommonParamsPaginate,
   Paginate,
@@ -71,7 +73,7 @@ export class MovementPrismaRepository implements IMovementRepository {
         await Promise.all([
           prisma.account.findFirst({
             where: { id: data.accountId, userId: data.userId },
-            select: { id: true },
+            select: { id: true, badgeId: true },
           }),
           prisma.category.findFirst({
             where: { id: data.categoryId, userId: data.userId },
@@ -92,7 +94,7 @@ export class MovementPrismaRepository implements IMovementRepository {
           data.type === "transfer" && data.accountEndId
             ? prisma.account.findFirst({
                 where: { id: data.accountEndId, userId: data.userId },
-                select: { id: true },
+                select: { id: true, badgeId: true },
               })
             : Promise.resolve(true as const),
           data.type === "transfer"
@@ -133,6 +135,22 @@ export class MovementPrismaRepository implements IMovementRepository {
         trm = Math.abs(Number(data.amount) / Number(data.amountEnd));
       }
 
+      // Capture FX snapshot for budget consolidation & historical immutability
+      const baseBadge = await fxService.resolveUserBaseBadge(data.userId);
+      const purchaseDate = new Date(data.datePurchase);
+      const primaryFx =
+        baseBadge && "badgeId" in account
+          ? await fxService.getRate(account.badgeId, baseBadge.id, purchaseDate)
+          : null;
+      const secondaryFx =
+        data.type === "transfer" &&
+        baseBadge &&
+        accountEnd &&
+        typeof accountEnd === "object" &&
+        "badgeId" in accountEnd
+          ? await fxService.getRate(accountEnd.badgeId, baseBadge.id, purchaseDate)
+          : null;
+
       // ⚡ Bolt: Use a transaction to ensure atomicity and reduce database roundtrips.
       // For transfers, we use an interactive transaction to link movements without manual ID generation.
       const result = await prisma.$transaction(async (tx) => {
@@ -141,6 +159,15 @@ export class MovementPrismaRepository implements IMovementRepository {
             amount: data.amount,
             datePurchase: data.datePurchase,
             description: data.description,
+            ...(baseBadge &&
+              primaryFx && {
+                baseBadge: { connect: { id: baseBadge.id } },
+                amountBase: new Prisma.Decimal(data.amount)
+                  .mul(primaryFx.rate)
+                  .toDecimalPlaces(2),
+                fxRateUsed: primaryFx.rate,
+                fxRateAt: primaryFx.fxRateAt,
+              }),
             user: { connect: { id: data.userId } },
             account: { connect: { id: data.accountId } },
             category: { connect: { id: categoryId } },
@@ -165,6 +192,15 @@ export class MovementPrismaRepository implements IMovementRepository {
               amount: Number(data.amountEnd),
               datePurchase: data.datePurchase,
               description: data.description,
+              ...(baseBadge &&
+                secondaryFx && {
+                  baseBadge: { connect: { id: baseBadge.id } },
+                  amountBase: new Prisma.Decimal(Number(data.amountEnd))
+                    .mul(secondaryFx.rate)
+                    .toDecimalPlaces(2),
+                  fxRateUsed: secondaryFx.rate,
+                  fxRateAt: secondaryFx.fxRateAt,
+                }),
               user: { connect: { id: data.userId } },
               account: { connect: { id: data.accountEndId } },
               category: { connect: { id: categoryId } },
@@ -281,7 +317,7 @@ export class MovementPrismaRepository implements IMovementRepository {
         data.accountId
           ? prisma.account.findFirst({
               where: { id: data.accountId, userId },
-              select: { id: true },
+              select: { id: true, badgeId: true },
             })
           : Promise.resolve(true as const),
         data.categoryId
@@ -353,12 +389,37 @@ export class MovementPrismaRepository implements IMovementRepository {
           : Math.abs(Number(data.amountEnd) / Number(data.amount));
       }
 
+      // Recapture FX snapshot on update
+      const baseBadge = await fxService.resolveUserBaseBadge(userId);
+      const primaryAmount = isTransferOut ? data.amount : data.amountEnd;
+      const effectiveDate = data.datePurchase
+        ? new Date(data.datePurchase)
+        : movement.datePurchase;
+      const primaryBadgeId =
+        accountCheck && typeof accountCheck === "object" && "badgeId" in accountCheck
+          ? accountCheck.badgeId
+          : undefined;
+      const primaryFx =
+        baseBadge && primaryBadgeId && primaryAmount !== undefined
+          ? await fxService.getRate(primaryBadgeId, baseBadge.id, effectiveDate)
+          : null;
+
       const primaryUpdate = prisma.movement.update({
         where: { id },
         data: {
-          amount: isTransferOut ? data.amount : data.amountEnd,
+          amount: primaryAmount,
           datePurchase: data.datePurchase,
           description: data.description,
+          ...(baseBadge &&
+            primaryFx &&
+            primaryAmount !== undefined && {
+              baseBadge: { connect: { id: baseBadge.id } },
+              amountBase: new Prisma.Decimal(Number(primaryAmount))
+                .mul(primaryFx.rate)
+                .toDecimalPlaces(2),
+              fxRateUsed: primaryFx.rate,
+              fxRateAt: primaryFx.fxRateAt,
+            }),
           account: {
             connect: { id: isTransferOut ? data.accountId : data.accountEndId },
           },

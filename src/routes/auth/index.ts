@@ -6,6 +6,7 @@ import {
   resendEmailDocumentation,
   recoveryPasswordDocumentation,
   getProfileDocumentation,
+  updateBaseBadgeDocumentation,
 } from "src/documentation";
 import { FastifyPluginAsync } from "fastify";
 import { auth } from "@lib/auth";
@@ -95,6 +96,15 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       schema: getProfileDocumentation,
     },
     authController.getProfile
+  );
+
+  fastify.patch(
+    "/base-badge",
+    {
+      preHandler: [fastify.authenticate],
+      schema: updateBaseBadgeDocumentation,
+    },
+    authController.updateBaseBadge
   );
 
   fastify.all(

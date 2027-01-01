@@ -3,10 +3,17 @@ import {
   BudgetByYear,
   BudgetCompare,
   BudgetSummaryByBadge,
+  ConsolidatedBudgetsResponse,
   CreateBudget,
   ParamsBudget,
 } from "../domain/budget";
 import { IBudgetRepository } from "../domain/interfaces/budget.interfaces";
+import {
+  calculateConsolidatedBudgets,
+  NormalizedBudgetInput,
+  NormalizedMovementInput,
+} from "../application/budget-consolidation.service";
+import { fxService } from "packages/fx/application/fx.service";
 
 import prisma from "packages/shared/settings/prisma.client";
 import { CommonParamsPaginate, ErrorMessage } from "packages/shared";
@@ -14,6 +21,34 @@ import { APIResponse } from "packages/badge/infrastructure/badge.repository";
 import { Prisma } from "@prisma/client";
 
 const ZERO_DECIMAL = new Prisma.Decimal(0); // ⚡ Bolt: Global constant to avoid redundant object allocations
+
+function serializeBudgetFxFields<
+  T extends {
+    amountBase?: Prisma.Decimal | number | null;
+    fxRateUsed?: Prisma.Decimal | number | null;
+    fxRateAt?: Date | string | null;
+  },
+>(budget: T): Omit<T, "amountBase" | "fxRateUsed" | "fxRateAt"> & {
+  amountBase: number | null;
+  fxRateUsed: number | null;
+  fxRateAt: string | null;
+} {
+  return {
+    ...budget,
+    amountBase:
+      budget.amountBase !== null && budget.amountBase !== undefined
+        ? Number(budget.amountBase)
+        : null,
+    fxRateUsed:
+      budget.fxRateUsed !== null && budget.fxRateUsed !== undefined
+        ? Number(budget.fxRateUsed)
+        : null,
+    fxRateAt:
+      budget.fxRateAt instanceof Date
+        ? budget.fxRateAt.toISOString()
+        : (budget.fxRateAt ?? null),
+  };
+}
 
 // Define el tipo para un solo objeto de presupuesto de la API externa
 type APIBudgetItem = {
@@ -52,10 +87,50 @@ export class BudgetPrismaRepository implements IBudgetRepository {
         });
       }
 
-      const { periodId, badgeId, categoryId, userId, ...restData } = data;
+      const {
+        periodId,
+        badgeId,
+        categoryId,
+        userId,
+        isConsolidated = true,
+        fxRateUsed: manualFxRate,
+        ...restData
+      } = data;
+
+      const baseBadge = await fxService.resolveUserBaseBadge(userId);
+      let baseBadgeId: string | null = null;
+      let amountBase: Prisma.Decimal | null = null;
+      let fxRateUsed: Prisma.Decimal | null = null;
+      let fxRateAt: Date | null = null;
+
+      if (baseBadge) {
+        baseBadgeId = baseBadge.id;
+        if (manualFxRate !== undefined) {
+          fxRateUsed = new Prisma.Decimal(manualFxRate);
+          fxRateAt = new Date();
+          amountBase = new Prisma.Decimal(restData.amount)
+            .mul(fxRateUsed)
+            .toDecimalPlaces(2);
+        } else {
+          const fx = await fxService.getRate(badgeId, baseBadge.id, new Date());
+          if (fx) {
+            fxRateUsed = fx.rate;
+            fxRateAt = fx.fxRateAt;
+            amountBase = new Prisma.Decimal(restData.amount)
+              .mul(fx.rate)
+              .toDecimalPlaces(2);
+          }
+        }
+      }
+
       const newBudget = await prisma.budget.create({
         data: {
           ...restData,
+          isConsolidated,
+          ...(baseBadgeId && { baseBadge: { connect: { id: baseBadgeId } } }),
+          amountBase,
+          fxRateUsed,
+          fxRateAt,
           period: { connect: { id: periodId } },
           badge: { connect: { id: badgeId } },
           category: { connect: { id: categoryId } },
@@ -64,16 +139,29 @@ export class BudgetPrismaRepository implements IBudgetRepository {
         include: {
           period: true,
           badge: true,
+          baseBadge: true,
           category: true,
         },
       });
-      return newBudget;
+      return serializeBudgetFxFields(newBudget);
     } catch (error: any) {
       if (error.statusCode) throw error;
+      if (error?.code === "P2002") {
+        throw Object.assign(new Error("Duplicate Budget"), {
+          statusCode: 400,
+          error: "Bad Request",
+          message:
+            "Ya existe un presupuesto para esta categoría, moneda, periodo y año.",
+        });
+      }
+      const detail =
+        error?.meta?.field_name ?? error?.meta?.target ?? error?.message;
       throw Object.assign(new Error("Validation Error"), {
         statusCode: 400,
         error: "Bad Request",
-        message: `${error?.code} ${error?.meta?.field_name}`,
+        message: detail
+          ? `${error?.code ?? "Error"}: ${detail}`
+          : "Error al validar el presupuesto.",
       });
     }
   }
@@ -105,11 +193,17 @@ export class BudgetPrismaRepository implements IBudgetRepository {
         },
       }),
       // ⚡ Bolt: Use database aggregation (groupBy) to sum movement amounts.
-      // This drastically reduces data transfer by not fetching every single movement record.
+      // Exclude internal transfers from budgeted spent.
       prisma.movement.groupBy({
         by: ["categoryId", "accountId"],
         where: {
           userId,
+          transferId: null,
+          category: {
+            GroupCategory: {
+              name: { not: "Transferencia" },
+            },
+          },
           datePurchase: {
             gte: startDate,
             lte: endDate,
@@ -159,19 +253,175 @@ export class BudgetPrismaRepository implements IBudgetRepository {
         b.period.name === "Monthly" ? amountDecimal.mul(12) : amountDecimal;
       const difference = planned.sub(executed.abs());
 
-      return {
+      return serializeBudgetFxFields({
         id: b.id,
         year: b.year,
+        isConsolidated: b.isConsolidated,
+        baseBadgeId: b.baseBadgeId,
+        amountBase: b.amountBase,
+        fxRateUsed: b.fxRateUsed,
+        fxRateAt: b.fxRateAt,
         badge: b.badge,
         category: b.category,
         period: b.period,
         planned,
         executed,
         difference,
-      };
+      });
     });
 
     return compared;
+  }
+
+  public async getConsolidatedBudgets(
+    params: ParamsBudget
+  ): Promise<ConsolidatedBudgetsResponse | ErrorMessage> {
+    const userId = params.userId;
+    if (!userId) {
+      return {
+        statusCode: 400,
+        error: "Bad Request",
+        message: "userId is required",
+      };
+    }
+
+    const now = new Date();
+    const targetYear = params.year ? Number(params.year) : now.getUTCFullYear();
+    const targetMonth =
+      params.month !== undefined && params.month !== null
+        ? Number(params.month)
+        : null;
+    const fxTolerancePct =
+      params.fxTolerancePct !== undefined && params.fxTolerancePct !== null
+        ? Number(params.fxTolerancePct)
+        : 2;
+    const includeIsolated = params.includeIsolated !== false;
+
+    const baseBadge = await fxService.resolveUserBaseBadge(userId);
+    if (!baseBadge) {
+      return {
+        statusCode: 404,
+        error: "Not Found",
+        message: "No base currency badge configured or available.",
+      };
+    }
+
+    const startDate =
+      targetMonth !== null
+        ? new Date(Date.UTC(targetYear, targetMonth - 1, 1, 0, 0, 0, 0))
+        : new Date(Date.UTC(targetYear, 0, 1, 0, 0, 0, 0));
+    const endDate =
+      targetMonth !== null
+        ? new Date(Date.UTC(targetYear, targetMonth, 0, 23, 59, 59, 999))
+        : new Date(Date.UTC(targetYear, 11, 31, 23, 59, 59, 999));
+
+    const [budgets, movements] = await Promise.all([
+      prisma.budget.findMany({
+        where: {
+          userId,
+          year: targetYear,
+        },
+        include: {
+          badge: {
+            select: { id: true, code: true, name: true, symbol: true, flag: true },
+          },
+          period: { select: { id: true, name: true } },
+          category: { select: { id: true, name: true, color: true, icon: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.movement.findMany({
+        where: {
+          userId,
+          datePurchase: {
+            gte: startDate,
+            lte: endDate,
+          },
+        },
+        select: {
+          id: true,
+          userId: true,
+          categoryId: true,
+          accountId: true,
+          amount: true,
+          baseBadgeId: true,
+          amountBase: true,
+          fxRateUsed: true,
+          fxRateAt: true,
+          datePurchase: true,
+          transferId: true,
+          account: {
+            select: {
+              badgeId: true,
+              badge: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  symbol: true,
+                  flag: true,
+                },
+              },
+            },
+          },
+          category: {
+            select: {
+              GroupCategory: {
+                select: { name: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const normalizedBudgets: NormalizedBudgetInput[] = budgets.map((b) => ({
+      id: b.id,
+      userId: b.userId,
+      categoryId: b.categoryId,
+      periodId: b.periodId,
+      year: b.year,
+      amount: b.amount,
+      badgeId: b.badgeId,
+      isConsolidated: b.isConsolidated,
+      baseBadgeId: b.baseBadgeId,
+      amountBase: b.amountBase,
+      fxRateUsed: b.fxRateUsed,
+      fxRateAt: b.fxRateAt,
+      createdAt: b.createdAt,
+      badge: b.badge,
+      period: b.period,
+      category: b.category,
+    }));
+
+    const normalizedMovements: NormalizedMovementInput[] = movements.map((m) => ({
+      id: m.id,
+      userId: m.userId,
+      categoryId: m.categoryId,
+      accountId: m.accountId,
+      accountBadgeId: m.account.badgeId,
+      accountBadge: m.account.badge,
+      amount: m.amount,
+      baseBadgeId: m.baseBadgeId,
+      amountBase: m.amountBase,
+      fxRateUsed: m.fxRateUsed,
+      fxRateAt: m.fxRateAt,
+      datePurchase: m.datePurchase,
+      transferId: m.transferId,
+      groupCategoryName: m.category.GroupCategory?.name ?? null,
+    }));
+
+    return calculateConsolidatedBudgets({
+      budgets: normalizedBudgets,
+      movements: normalizedMovements,
+      baseBadge,
+      year: targetYear,
+      month: targetMonth,
+      fxTolerancePct,
+      includeIsolated,
+      fxService,
+      now,
+    });
   }
 
   public async updateBudget(
@@ -208,38 +458,108 @@ export class BudgetPrismaRepository implements IBudgetRepository {
         }
       }
 
-      const { periodId, badgeId, categoryId, userId: _, ...restData } = data;
+      const {
+        periodId,
+        badgeId,
+        categoryId,
+        userId: _,
+        isConsolidated,
+        fxRateUsed: manualFxRate,
+        ...restData
+      } = data;
+
+      const effectiveBadgeId = badgeId ?? budget.badgeId;
+      const effectiveAmount = restData.amount ?? budget.amount;
+      let fxPatch: {
+        baseBadge?: { connect: { id: string } };
+        amountBase?: Prisma.Decimal | null;
+        fxRateUsed?: Prisma.Decimal | null;
+        fxRateAt?: Date | null;
+      } = {};
+
+      if (
+        badgeId !== undefined ||
+        restData.amount !== undefined ||
+        manualFxRate !== undefined
+      ) {
+        const baseBadge = await fxService.resolveUserBaseBadge(userId);
+        if (baseBadge) {
+          if (manualFxRate !== undefined) {
+            const rateDec = new Prisma.Decimal(manualFxRate);
+            fxPatch = {
+              baseBadge: { connect: { id: baseBadge.id } },
+              fxRateUsed: rateDec,
+              fxRateAt: new Date(),
+              amountBase: new Prisma.Decimal(effectiveAmount)
+                .mul(rateDec)
+                .toDecimalPlaces(2),
+            };
+          } else {
+            const fx = await fxService.getRate(
+              effectiveBadgeId,
+              baseBadge.id,
+              new Date()
+            );
+            if (fx) {
+              fxPatch = {
+                baseBadge: { connect: { id: baseBadge.id } },
+                fxRateUsed: fx.rate,
+                fxRateAt: fx.fxRateAt,
+                amountBase: new Prisma.Decimal(effectiveAmount)
+                  .mul(fx.rate)
+                  .toDecimalPlaces(2),
+              };
+            }
+          }
+        }
+      }
+
       const updatedBudget = await prisma.budget.update({
         where: {
           id,
         },
         data: {
           ...restData,
-          period: { connect: { id: periodId } },
-          badge: { connect: { id: badgeId } },
-          category: { connect: { id: categoryId } },
+          ...(typeof isConsolidated === "boolean" && { isConsolidated }),
+          ...fxPatch,
+          ...(periodId && { period: { connect: { id: periodId } } }),
+          ...(badgeId && { badge: { connect: { id: badgeId } } }),
+          ...(categoryId && { category: { connect: { id: categoryId } } }),
           user: { connect: { id: userId } },
         },
         include: {
           period: true,
           badge: true,
+          baseBadge: true,
           category: true,
         },
       });
-      return updatedBudget;
+      return serializeBudgetFxFields(updatedBudget);
     } catch (error: any) {
       if (error.statusCode) throw error;
+      if (error?.code === "P2002") {
+        throw Object.assign(new Error("Duplicate Budget"), {
+          statusCode: 400,
+          error: "Bad Request",
+          message:
+            "Ya existe un presupuesto para esta categoría, moneda, periodo y año.",
+        });
+      }
+      const detail =
+        error?.meta?.field_name ?? error?.meta?.target ?? error?.message;
       throw Object.assign(new Error("Validation Error"), {
         statusCode: 400,
         error: "Bad Request",
-        message: `${error?.code} ${error?.meta?.field_name}`,
+        message: detail
+          ? `${error?.code ?? "Error"}: ${detail}`
+          : "Error al validar el presupuesto.",
       });
     }
   }
 
   public async detailBudget(id: string, userId: string): Promise<Budget | null> {
     try {
-      return await prisma.budget.findFirst({
+      const found = await prisma.budget.findFirst({
         where: { id, userId },
         include: {
           period: true,
@@ -247,6 +567,7 @@ export class BudgetPrismaRepository implements IBudgetRepository {
           category: true,
         },
       });
+      return found ? serializeBudgetFxFields(found) : null;
     } catch (error: any) {
       throw Object.assign(new Error("Validation Error"), {
         statusCode: 400,
@@ -272,7 +593,7 @@ export class BudgetPrismaRepository implements IBudgetRepository {
       where: { id },
     });
 
-    return budget;
+    return serializeBudgetFxFields(budget);
   }
 
   public async importBudgets(userId: string): Promise<{

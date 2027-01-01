@@ -6,6 +6,8 @@ import {
   updateBudgetDocumentation,
   listBudgetsDocumentation,
   getBudgetYearDocumentation,
+  getConsolidatedBudgetsDocumentation,
+  getBudgetFxRateDocumentation,
 } from "src/documentation";
 import { FastifyPluginAsync } from "fastify";
 
@@ -21,6 +23,24 @@ const budgetsRoutes: FastifyPluginAsync = async (fastify) => {
       schema: listBudgetsDocumentation,
     },
     budgetController.getAllBudgets
+  );
+
+  fastify.get(
+    "/consolidated",
+    {
+      preHandler: [fastify.authenticate],
+      schema: getConsolidatedBudgetsDocumentation,
+    },
+    budgetController.getConsolidatedBudgets
+  );
+
+  fastify.get(
+    "/fx-rate",
+    {
+      preHandler: [fastify.authenticate],
+      schema: getBudgetFxRateDocumentation,
+    },
+    budgetController.getFxRate
   );
 
   fastify.post(

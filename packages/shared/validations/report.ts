@@ -32,6 +32,7 @@ export const ReportBalanceHistoryQuery = z.object({
 });
 
 export const ReportIncomeDistributionQuery = z.object({
+  period: z.enum(["monthly", "yearly"]).optional(),
   year: z.preprocess(
     (val) => (val ? Number(val) : undefined),
     z.number().int().optional()

@@ -16,6 +16,15 @@ import {
 } from "packages/shared";
 import { APIResponse } from "packages/badge/infrastructure/badge.repository";
 import { ReportBalance } from "packages/report/domain/report";
+import { fxService } from "packages/fx/application/fx.service";
+import {
+  FxRateLookupValue,
+  HeritageBalanceInput,
+  HeritageDetailConsolidated,
+  consolidateHeritageBalances,
+  consolidateHeritageDetail,
+  resolveHeritageFxDate,
+} from "../application/heritage-consolidation.service";
 
 // Define el tipo para un solo objeto de patrimonio de la API externa
 type APIHeritageItem = {
@@ -67,6 +76,7 @@ export class HeritagePrismaRepository implements IHeritageRepository {
     investments: ReportBalance;
     content: Heritage[];
     meta: Paginate;
+    consolidated?: HeritageDetailConsolidated | null;
   }> {
     const { size, page, year, userId } = params;
 
@@ -77,11 +87,13 @@ export class HeritagePrismaRepository implements IHeritageRepository {
     // into a single Promise.all call. This eliminates sequential roundtrips and reduces total latency.
     const [
       heritageResult,
+      heritageSumsByBadge,
       initAccount,
       reportIncome,
       reportExport,
       allAppreciations,
       allBadges,
+      baseBadge,
     ] = await Promise.all([
       prisma.heritage
         .paginate({
@@ -97,6 +109,17 @@ export class HeritagePrismaRepository implements IHeritageRepository {
           limit: size ? Number(size) : 10,
           page: page && page > 0 ? Number(page) : 1,
         }),
+      prisma.heritage.groupBy({
+        by: ["badgeId"],
+        where: {
+          year,
+          userId,
+        },
+        _sum: {
+          comercialAmount: true,
+          legalAmount: true,
+        },
+      }),
       prisma.account.groupBy({
         by: ["badgeId"],
         where: {
@@ -149,6 +172,7 @@ export class HeritagePrismaRepository implements IHeritageRepository {
         orderBy: { dateAppreciation: "desc" },
       }),
       prisma.badge.findMany(),
+      userId ? fxService.resolveUserBaseBadge(userId) : Promise.resolve(null),
     ]);
 
     const [content, meta] = heritageResult;
@@ -184,6 +208,7 @@ export class HeritagePrismaRepository implements IHeritageRepository {
           existing.amount += amount;
         } else {
           targetMap.set(badge.code, {
+            badgeId: badge.id,
             code: badge.code,
             flag: String(badge.flag),
             symbol: String(badge.symbol),
@@ -209,20 +234,109 @@ export class HeritagePrismaRepository implements IHeritageRepository {
     }
     aggregateByBadge(latestAppreciations, investmentMap, "amount", false);
 
-    // Final result conversion from Maps to arrays.
-    const finalInvestments = Array.from(investmentMap.values());
-    const finalBalances = Array.from(aggregatedBalancesMap.values()).filter(
+    const balancesWithId: HeritageBalanceInput[] = Array.from(
+      aggregatedBalancesMap.values()
+    ).filter(
       (item) =>
         item.amount !== null &&
         item.amount !== undefined &&
         Math.abs(Number(item.amount)) > 0.0001
     );
+    const investmentsWithId: HeritageBalanceInput[] = Array.from(
+      investmentMap.values()
+    );
+
+    // Final result conversion from Maps to arrays (preserving native contract without badgeId).
+    const finalInvestments: ReportBalance = investmentsWithId.map(
+      ({ code, flag, symbol, amount }) => ({
+        code: code ?? "",
+        flag: flag ?? "",
+        symbol: symbol ?? "",
+        amount,
+      })
+    );
+    const finalBalances: ReportBalance = balancesWithId.map(
+      ({ code, flag, symbol, amount }) => ({
+        code: code ?? "",
+        flag: flag ?? "",
+        symbol: symbol ?? "",
+        amount,
+      })
+    );
+
+    let consolidated: HeritageDetailConsolidated | null = null;
+    if (baseBadge && year) {
+      const asOfDate = resolveHeritageFxDate(Number(year));
+      const heritagesComercial: HeritageBalanceInput[] = [];
+      const heritagesLegal: HeritageBalanceInput[] = [];
+
+      for (const grp of heritageSumsByBadge) {
+        const badge = badgesMap.get(grp.badgeId);
+        if (!badge) continue;
+        const comercialAmt = Number(grp._sum.comercialAmount ?? 0);
+        const legalAmt = Number(grp._sum.legalAmount ?? 0);
+        if (Math.abs(comercialAmt) > 0.0001) {
+          heritagesComercial.push({
+            badgeId: badge.id,
+            code: badge.code,
+            flag: String(badge.flag),
+            symbol: String(badge.symbol),
+            amount: comercialAmt,
+          });
+        }
+        if (Math.abs(legalAmt) > 0.0001) {
+          heritagesLegal.push({
+            badgeId: badge.id,
+            code: badge.code,
+            flag: String(badge.flag),
+            symbol: String(badge.symbol),
+            amount: legalAmt,
+          });
+        }
+      }
+
+      const uniqueBadgeIds = new Set<string>();
+      for (const item of [
+        ...balancesWithId,
+        ...investmentsWithId,
+        ...heritagesComercial,
+        ...heritagesLegal,
+      ]) {
+        if (item.badgeId !== baseBadge.id) {
+          uniqueBadgeIds.add(item.badgeId);
+        }
+      }
+
+      const rateLookup = new Map<string, FxRateLookupValue | null>();
+      await Promise.all(
+        Array.from(uniqueBadgeIds).map(async (badgeId) => {
+          const res = await fxService.getRate(badgeId, baseBadge.id, asOfDate, {
+            allowEstimatedFallback: true,
+          });
+          rateLookup.set(
+            badgeId,
+            res ? { rate: res.rate.toNumber(), isEstimated: res.isEstimated } : null
+          );
+        })
+      );
+
+      consolidated = consolidateHeritageDetail({
+        balances: balancesWithId,
+        investments: investmentsWithId,
+        heritagesComercial,
+        heritagesLegal,
+        baseBadge,
+        rateLookup,
+        fxAsOfDate: asOfDate,
+      });
+    }
 
     return {
       balances: finalBalances,
       investments: finalInvestments,
       content,
       meta,
+      consolidated,
     };
   }
 
@@ -471,22 +585,24 @@ export class HeritagePrismaRepository implements IHeritageRepository {
 
     // 2. ⚡ Bolt: Hoist independent data fetching outside the loop and parallelize retrieval.
     // Fetching all heritages and appreciations once for the user reduces database roundtrips.
-    const [accounts, badges, allHeritages, allAppreciations] = await Promise.all([
-      prisma.account.findMany({
-        where: { userId },
-        select: { id: true, badgeId: true, initAmount: true, createdAt: true },
-      }),
-      prisma.badge.findMany(),
-      prisma.heritage.findMany({
-        where: { userId, ...(year && { year: Number(year) }) },
-        select: { badgeId: true, comercialAmount: true, year: true },
-      }),
-      prisma.investmentAppreciation.findMany({
-        where: { userId },
-        include: { investment: { select: { badgeId: true } } },
-        orderBy: { dateAppreciation: "desc" }, // Sorting desc allows O(N) latest-find in-memory
-      }),
-    ]);
+    const [accounts, badges, allHeritages, allAppreciations, baseBadge] =
+      await Promise.all([
+        prisma.account.findMany({
+          where: { userId },
+          select: { id: true, badgeId: true, initAmount: true, createdAt: true },
+        }),
+        prisma.badge.findMany(),
+        prisma.heritage.findMany({
+          where: { userId, ...(year && { year: Number(year) }) },
+          select: { badgeId: true, comercialAmount: true, year: true },
+        }),
+        prisma.investmentAppreciation.findMany({
+          where: { userId },
+          include: { investment: { select: { badgeId: true } } },
+          orderBy: { dateAppreciation: "desc" }, // Sorting desc allows O(N) latest-find in-memory
+        }),
+        userId ? fxService.resolveUserBaseBadge(userId) : Promise.resolve(null),
+      ]);
 
     const badgesMap = new Map(badges.map((b) => [b.id, b]));
     const reports: HeritageReport[] = [];
@@ -557,7 +673,9 @@ export class HeritagePrismaRepository implements IHeritageRepository {
       });
 
       // Formatear resultados para este año
-      const balancesArray = Array.from(totalsByBadge.entries())
+      const balancesWithId: HeritageBalanceInput[] = Array.from(
+        totalsByBadge.entries()
+      )
         .filter(
           ([, amount]) =>
             !amount.isZero() && Math.abs(amount.toNumber()) > 0.0001
@@ -565,6 +683,7 @@ export class HeritagePrismaRepository implements IHeritageRepository {
         .map(([badgeId, amount]) => {
           const badge = badgesMap.get(badgeId);
           return {
+            badgeId,
             code: badge?.code || null,
             flag: badge?.flag || null,
             symbol: badge?.symbol || null,
@@ -572,10 +691,55 @@ export class HeritagePrismaRepository implements IHeritageRepository {
           };
         });
 
+      const balancesArray = balancesWithId.map(
+        ({ code, flag, symbol, amount }) => ({
+          code,
+          flag,
+          symbol,
+          amount,
+        })
+      );
+
+      let consolidated = null;
+      if (baseBadge) {
+        const asOfDate = resolveHeritageFxDate(yearNum);
+        const rateLookup = new Map<string, FxRateLookupValue | null>();
+        const uniqueBadgeIds = Array.from(
+          new Set(
+            balancesWithId
+              .map((b) => b.badgeId)
+              .filter((id) => id !== baseBadge.id)
+          )
+        );
+        await Promise.all(
+          uniqueBadgeIds.map(async (badgeId) => {
+            const res = await fxService.getRate(
+              badgeId,
+              baseBadge.id,
+              asOfDate,
+              { allowEstimatedFallback: true }
+            );
+            rateLookup.set(
+              badgeId,
+              res
+                ? { rate: res.rate.toNumber(), isEstimated: res.isEstimated }
+                : null
+            );
+          })
+        );
+        consolidated = consolidateHeritageBalances({
+          balances: balancesWithId,
+          baseBadge,
+          rateLookup,
+          fxAsOfDate: asOfDate,
+        });
+      }
+
       reports.push({
         year: yearNum,
         userId: userId || "",
         balances: balancesArray,
+        consolidated,
       });
     }
 

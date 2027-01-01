@@ -13,6 +13,7 @@ export type SchemaDefault = {
           [key: string]: any;
         };
       };
+      [key: string]: any;
     };
   };
   items?: {

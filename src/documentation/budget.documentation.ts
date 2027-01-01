@@ -498,3 +498,51 @@ export const getBudgetFxRateDocumentation: FastifySchema = {
     ...errorDocumentation,
   },
 };
+
+export const syncBudgetFxDocumentation: FastifySchema = {
+  description:
+    "Sincronizar o definir manualmente las tasas FX de presupuestos y movimientos de un periodo hacia la divisa base del usuario",
+  tags: ["Budget"],
+  body: {
+    type: "object",
+    required: ["year"],
+    properties: {
+      year: { type: "integer", description: "Año del periodo" },
+      month: {
+        type: ["integer", "null"],
+        minimum: 1,
+        maximum: 12,
+        description: "Mes del periodo (opcional; null para anual)",
+      },
+      badgeId: {
+        type: "string",
+        description: "ID de divisa específica a sincronizar o ajustar (opcional)",
+      },
+      rate: {
+        type: "number",
+        exclusiveMinimum: 0,
+        description: "Tasa manual hacia la divisa base (requiere badgeId)",
+      },
+    },
+  },
+  response: {
+    200: {
+      type: "object",
+      properties: {
+        baseBadgeId: { type: "string" },
+        baseBadgeCode: { type: "string" },
+        updatedBudgets: { type: "integer" },
+        updatedMovements: { type: "integer" },
+        missingFxBadges: { type: "array", items: { type: "string" } },
+      },
+      required: [
+        "baseBadgeId",
+        "baseBadgeCode",
+        "updatedBudgets",
+        "updatedMovements",
+        "missingFxBadges",
+      ],
+    },
+    ...errorDocumentation,
+  },
+};

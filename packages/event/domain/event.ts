@@ -1,3 +1,5 @@
+import { EventConsolidatedSummary } from "../application/event-consolidation.service";
+
 export type Event = {
   id: string;
   name: string;
@@ -19,4 +21,5 @@ export type EventBalance = {
 
 export type EventWithBalances = Event & {
   balances: EventBalance[];
+  consolidated?: EventConsolidatedSummary | null;
 };

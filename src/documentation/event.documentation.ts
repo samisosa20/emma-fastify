@@ -23,6 +23,18 @@ export const eventObjectSchema: SchemaDefault[] = [
   { name: "updatedAt", type: "string", body: false, private: false },
 ];
 
+const eventConsolidatedBaseBadgeSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    code: { type: "string" },
+    name: { type: "string" },
+    symbol: { type: ["string", "null"] },
+    flag: { type: ["string", "null"] },
+  },
+  required: ["id", "code", "name"],
+};
+
 const eventBalancesObjectSchema: SchemaDefault[] = [
   {
     name: "balances",
@@ -37,6 +49,23 @@ const eventBalancesObjectSchema: SchemaDefault[] = [
         symbol: { type: "string" },
         balance: { type: "number" },
       },
+    },
+  },
+  {
+    name: "consolidated",
+    type: ["object", "null"],
+    body: false,
+    private: false,
+    properties: {
+      baseBadge: eventConsolidatedBaseBadgeSchema,
+      totalExpensesBase: { type: "number" },
+      totalIncomesBase: { type: "number" },
+      netBalanceBase: { type: "number" },
+      missingFxBadges: {
+        type: "array",
+        items: { type: "string" },
+      },
+      hasEstimatedRates: { type: "boolean" },
     },
   },
 ];
@@ -99,6 +128,58 @@ const eventDetailObjectSchema: SchemaDefault[] = [
               name: { type: "string" },
               percentage: { type: "number" },
             },
+          },
+        },
+      },
+    },
+  },
+  {
+    name: "consolidated",
+    type: ["object", "null"],
+    body: false,
+    private: false,
+    properties: {
+      baseBadge: eventConsolidatedBaseBadgeSchema,
+      totalExpensesBase: { type: "number" },
+      totalIncomesBase: { type: "number" },
+      netBalanceBase: { type: "number" },
+      missingFxBadges: {
+        type: "array",
+        items: { type: "string" },
+      },
+      hasEstimatedRates: { type: "boolean" },
+      categories: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            name: { type: "string" },
+            color: { type: ["string", "null"] },
+            icon: { type: ["string", "null"] },
+            amountBase: { type: "number" },
+            percentage: { type: "number" },
+            type: { type: "string", enum: ["expense", "income"] },
+          },
+        },
+      },
+      breakdownByBadge: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            badgeId: { type: "string" },
+            code: { type: "string" },
+            flag: { type: ["string", "null"] },
+            symbol: { type: ["string", "null"] },
+            expensesOriginal: { type: "number" },
+            incomesOriginal: { type: "number" },
+            netOriginal: { type: "number" },
+            expensesBase: { type: ["number", "null"] },
+            incomesBase: { type: ["number", "null"] },
+            netBase: { type: ["number", "null"] },
+            fxRateUsed: { type: ["number", "null"] },
+            isEstimated: { type: "boolean" },
           },
         },
       },

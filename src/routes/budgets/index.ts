@@ -8,6 +8,7 @@ import {
   getBudgetYearDocumentation,
   getConsolidatedBudgetsDocumentation,
   getBudgetFxRateDocumentation,
+  syncBudgetFxDocumentation,
 } from "src/documentation";
 import { FastifyPluginAsync } from "fastify";
 
@@ -41,6 +42,15 @@ const budgetsRoutes: FastifyPluginAsync = async (fastify) => {
       schema: getBudgetFxRateDocumentation,
     },
     budgetController.getFxRate
+  );
+
+  fastify.post(
+    "/sync-fx",
+    {
+      preHandler: [fastify.authenticate],
+      schema: syncBudgetFxDocumentation,
+    },
+    budgetController.syncFx
   );
 
   fastify.post(

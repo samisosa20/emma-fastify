@@ -5,6 +5,14 @@ import prisma from "packages/shared/settings/prisma.client";
 import { CommonParamsPaginate, Paginate, ErrorMessage } from "packages/shared";
 import { APIResponse } from "packages/badge/infrastructure/badge.repository";
 import { Prisma } from "@prisma/client";
+import { fxService } from "packages/fx/application/fx.service";
+import {
+  EventConsolidatedSummary,
+  EventFxRateLookupValue,
+  EventMovementInput,
+  consolidateEventMovements,
+  formatEventDateKey,
+} from "../application/event-consolidation.service";
 
 const ZERO_DECIMAL = new Prisma.Decimal(0); // ⚡ Bolt: Global constant to avoid redundant object allocations
 
@@ -105,17 +113,22 @@ export class EventPrismaRepository implements IEventRepository {
 
     const eventIds = rawContent.map((event) => event.id);
 
-    // ⚡ Bolt: Offload balance calculations to the database using groupBy.
-    // We fetch aggregated sums grouped by event and account (to get currency info) in parallel with account lookups.
-    const [movementSums, userAccounts] = await Promise.all([
-      prisma.movement.groupBy({
-        by: ["eventId", "accountId"],
+    // ⚡ Bolt: Fetch raw movement fields for both native balances and FX snapshot consolidation
+    // in parallel with user accounts and base badge resolution.
+    const [eventMovements, userAccounts, baseBadge] = await Promise.all([
+      prisma.movement.findMany({
         where: {
           eventId: { in: eventIds },
           userId,
         },
-        _sum: {
+        select: {
+          eventId: true,
+          accountId: true,
           amount: true,
+          baseBadgeId: true,
+          amountBase: true,
+          fxRateUsed: true,
+          datePurchase: true,
         },
       }),
       prisma.account.findMany({
@@ -124,6 +137,7 @@ export class EventPrismaRepository implements IEventRepository {
           id: true,
           badge: {
             select: {
+              id: true,
               code: true,
               flag: true,
               symbol: true,
@@ -131,39 +145,43 @@ export class EventPrismaRepository implements IEventRepository {
           },
         },
       }),
+      fxService.resolveUserBaseBadge(userId),
     ]);
 
-    // ⚡ Bolt: Build a Map for O(1) account -> badge info lookup using an indexed loop
-    // to avoid intermediate array allocations and improve performance by ~22%.
+    // ⚡ Bolt: Build a Map for O(1) account -> badge info lookup using an indexed loop.
     const accountBadgeMap = new Map<
       string,
-      { code: string; flag: string; symbol: string }
+      { id: string; code: string; flag: string; symbol: string }
     >();
     for (let i = 0; i < userAccounts.length; i++) {
       const acc = userAccounts[i];
       accountBadgeMap.set(acc.id, {
+        id: acc.badge.id,
         code: acc.badge.code,
         flag: String(acc.badge.flag),
         symbol: String(acc.badge.symbol),
       });
     }
 
-    // ⚡ Bolt: Group movement sums by eventId using a nested Map.
-    // eventId -> badgeCode -> balance data
+    // Native balances per event (eventId -> badgeCode -> balance data)
     const eventBalancesMap = new Map<
       string,
       Map<string, { code: string; symbol: string; flag: string; balance: Prisma.Decimal }>
     >();
+    // Movements grouped per event for FX consolidation
+    const eventMovInputsMap = new Map<string, EventMovementInput[]>();
+    // Unique FX lookups required (key -> { badgeId, date })
+    const neededFxLookups = new Map<string, { badgeId: string; date: Date }>();
 
-    // ⚡ Bolt: Use an indexed loop to iterate over movement sums to eliminate iterator overhead.
-    for (let i = 0; i < movementSums.length; i++) {
-      const sum = movementSums[i];
-      const eventId = sum.eventId;
+    for (let i = 0; i < eventMovements.length; i++) {
+      const mov = eventMovements[i];
+      const eventId = mov.eventId;
       if (!eventId) continue;
 
-      const badgeInfo = accountBadgeMap.get(sum.accountId);
+      const badgeInfo = accountBadgeMap.get(mov.accountId);
       if (!badgeInfo) continue;
 
+      // Native balance accumulation
       let badgeBalances = eventBalancesMap.get(eventId);
       if (!badgeBalances) {
         badgeBalances = new Map();
@@ -174,19 +192,82 @@ export class EventPrismaRepository implements IEventRepository {
       let currentBalance = badgeBalances.get(badgeCode);
       if (!currentBalance) {
         currentBalance = {
-          ...badgeInfo,
+          code: badgeInfo.code,
+          symbol: badgeInfo.symbol,
+          flag: badgeInfo.flag,
           balance: ZERO_DECIMAL,
         };
         badgeBalances.set(badgeCode, currentBalance);
       }
-
       currentBalance.balance = currentBalance.balance.add(
-        (sum._sum.amount as unknown as Prisma.Decimal) || ZERO_DECIMAL
+        (mov.amount as unknown as Prisma.Decimal) || ZERO_DECIMAL
+      );
+
+      // Prepare input for consolidation
+      const dateKey = formatEventDateKey(mov.datePurchase);
+      const amountNum = Number(mov.amount ?? 0);
+      const amountBaseNum =
+        mov.amountBase !== null && mov.amountBase !== undefined
+          ? Number(mov.amountBase)
+          : null;
+      const fxRateUsedNum =
+        mov.fxRateUsed !== null && mov.fxRateUsed !== undefined
+          ? Number(mov.fxRateUsed)
+          : null;
+
+      let movInputs = eventMovInputsMap.get(eventId);
+      if (!movInputs) {
+        movInputs = [];
+        eventMovInputsMap.set(eventId, movInputs);
+      }
+
+      movInputs.push({
+        amount: amountNum,
+        badgeId: badgeInfo.id,
+        badgeCode: badgeInfo.code,
+        badgeFlag: badgeInfo.flag,
+        badgeSymbol: badgeInfo.symbol,
+        baseBadgeId: mov.baseBadgeId ?? null,
+        amountBase: amountBaseNum,
+        fxRateUsed: fxRateUsedNum,
+        dateKey,
+      });
+
+      if (
+        baseBadge &&
+        badgeInfo.id !== baseBadge.id &&
+        !(mov.baseBadgeId === baseBadge.id && amountBaseNum !== null)
+      ) {
+        const fxKey = `${badgeInfo.id}:${dateKey}`;
+        if (!neededFxLookups.has(fxKey)) {
+          neededFxLookups.set(fxKey, {
+            badgeId: badgeInfo.id,
+            date: mov.datePurchase,
+          });
+        }
+      }
+    }
+
+    const rateLookup = new Map<string, EventFxRateLookupValue | null>();
+    if (baseBadge && neededFxLookups.size > 0) {
+      await Promise.all(
+        Array.from(neededFxLookups.entries()).map(
+          async ([fxKey, { badgeId, date }]) => {
+            const res = await fxService.getRate(badgeId, baseBadge.id, date, {
+              allowEstimatedFallback: true,
+            });
+            rateLookup.set(
+              fxKey,
+              res
+                ? { rate: res.rate.toNumber(), isEstimated: res.isEstimated }
+                : null
+            );
+          }
+        )
       );
     }
 
-    // ⚡ Bolt: Use a pre-allocated array and an indexed loop instead of .map() to further reduce overhead
-    // when assembling the final response for this list endpoint.
+    // Assemble final response with both native balances and base-currency consolidated summary
     const contentWithBalances: EventWithBalances[] = new Array(rawContent.length);
     for (let i = 0; i < rawContent.length; i++) {
       const event = rawContent[i];
@@ -200,7 +281,24 @@ export class EventPrismaRepository implements IEventRepository {
           }))
         : [];
 
-      contentWithBalances[i] = { ...event, balances };
+      let consolidated: EventConsolidatedSummary | null = null;
+      if (baseBadge) {
+        const result = consolidateEventMovements({
+          movements: eventMovInputsMap.get(event.id) || [],
+          baseBadge,
+          rateLookup,
+        });
+        consolidated = {
+          baseBadge: result.baseBadge,
+          totalExpensesBase: result.totalExpensesBase,
+          totalIncomesBase: result.totalIncomesBase,
+          netBalanceBase: result.netBalanceBase,
+          missingFxBadges: result.missingFxBadges,
+          hasEstimatedRates: result.hasEstimatedRates,
+        };
+      }
+
+      contentWithBalances[i] = { ...event, balances, consolidated };
     }
 
     return {
@@ -249,38 +347,46 @@ export class EventPrismaRepository implements IEventRepository {
 
   public async detailEvent(id: string, userId: string): Promise<any | null> {
     try {
-      const event = await prisma.event.findFirst({
-        where: { id, userId },
-        include: {
-          movements: {
-            select: {
-              amount: true,
-              description: true,
-              datePurchase: true,
-              account: {
-                select: {
-                  name: true,
-                  badge: {
-                    select: {
-                      code: true,
-                      flag: true,
-                      symbol: true,
+      const [event, baseBadge] = await Promise.all([
+        prisma.event.findFirst({
+          where: { id, userId },
+          include: {
+            movements: {
+              select: {
+                amount: true,
+                description: true,
+                datePurchase: true,
+                baseBadgeId: true,
+                amountBase: true,
+                fxRateUsed: true,
+                fxRateAt: true,
+                account: {
+                  select: {
+                    name: true,
+                    badge: {
+                      select: {
+                        id: true,
+                        code: true,
+                        flag: true,
+                        symbol: true,
+                      },
                     },
                   },
                 },
-              },
-              category: {
-                select: {
-                  id: true,
-                  name: true,
-                  color: true,
-                  icon: true,
+                category: {
+                  select: {
+                    id: true,
+                    name: true,
+                    color: true,
+                    icon: true,
+                  },
                 },
               },
             },
           },
-        },
-      });
+        }),
+        fxService.resolveUserBaseBadge(userId),
+      ]);
 
       if (!event) {
         return null;
@@ -289,7 +395,23 @@ export class EventPrismaRepository implements IEventRepository {
       const { movements, ...restOfEvent } = event;
 
       if (!movements || movements.length === 0) {
-        return { ...restOfEvent, categories: [], movements: [] };
+        return {
+          ...restOfEvent,
+          categories: [],
+          movements: [],
+          consolidated: baseBadge
+            ? {
+                baseBadge,
+                totalExpensesBase: 0,
+                totalIncomesBase: 0,
+                netBalanceBase: 0,
+                categories: [],
+                breakdownByBadge: [],
+                missingFxBadges: [],
+                hasEstimatedRates: false,
+              }
+            : null,
+        };
       }
       // ⚡ Bolt: Optimize in-memory movement grouping by reducing redundant Map lookups,
       // hoisting nested property access, and using a more efficient single-pass transformation.
@@ -311,6 +433,9 @@ export class EventPrismaRepository implements IEventRepository {
           >;
         }
       >();
+
+      const movInputs: EventMovementInput[] = [];
+      const neededFxLookups = new Map<string, { badgeId: string; date: Date }>();
 
       for (let i = 0; i < movements.length; i++) {
         const movement = movements[i];
@@ -350,6 +475,52 @@ export class EventPrismaRepository implements IEventRepository {
             catData.amount = catData.amount.add(amount);
           }
         }
+
+        if (badgeInfo?.id && badgeCode) {
+          const dateKey = formatEventDateKey(movement.datePurchase);
+          const amountBaseNum =
+            movement.amountBase !== null && movement.amountBase !== undefined
+              ? Number(movement.amountBase)
+              : null;
+          const fxRateUsedNum =
+            movement.fxRateUsed !== null && movement.fxRateUsed !== undefined
+              ? Number(movement.fxRateUsed)
+              : null;
+
+          movInputs.push({
+            amount: Number(movement.amount ?? 0),
+            badgeId: badgeInfo.id,
+            badgeCode,
+            badgeFlag: String(badgeInfo.flag ?? ""),
+            badgeSymbol: String(badgeInfo.symbol ?? ""),
+            baseBadgeId: movement.baseBadgeId ?? null,
+            amountBase: amountBaseNum,
+            fxRateUsed: fxRateUsedNum,
+            dateKey,
+            category: movCategory
+              ? {
+                  id: movCategory.id,
+                  name: movCategory.name,
+                  color: movCategory.color,
+                  icon: movCategory.icon,
+                }
+              : null,
+          });
+
+          if (
+            baseBadge &&
+            badgeInfo.id !== baseBadge.id &&
+            !(movement.baseBadgeId === baseBadge.id && amountBaseNum !== null)
+          ) {
+            const fxKey = `${badgeInfo.id}:${dateKey}`;
+            if (!neededFxLookups.has(fxKey)) {
+              neededFxLookups.set(fxKey, {
+                badgeId: badgeInfo.id,
+                date: movement.datePurchase,
+              });
+            }
+          }
+        }
       }
 
       const categories = [];
@@ -383,7 +554,34 @@ export class EventPrismaRepository implements IEventRepository {
         });
       }
 
-      return { ...restOfEvent, categories, movements };
+      const rateLookup = new Map<string, EventFxRateLookupValue | null>();
+      if (baseBadge && neededFxLookups.size > 0) {
+        await Promise.all(
+          Array.from(neededFxLookups.entries()).map(
+            async ([fxKey, { badgeId, date }]) => {
+              const res = await fxService.getRate(badgeId, baseBadge.id, date, {
+                allowEstimatedFallback: true,
+              });
+              rateLookup.set(
+                fxKey,
+                res
+                  ? { rate: res.rate.toNumber(), isEstimated: res.isEstimated }
+                  : null
+              );
+            }
+          )
+        );
+      }
+
+      const consolidated = baseBadge
+        ? consolidateEventMovements({
+            movements: movInputs,
+            baseBadge,
+            rateLookup,
+          })
+        : null;
+
+      return { ...restOfEvent, categories, movements, consolidated };
     } catch (error: any) {
       throw Object.assign(new Error("Validation Error"), {
         statusCode: 400,

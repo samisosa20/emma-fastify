@@ -41,6 +41,32 @@ const heritageObjectSchema: SchemaDefault[] = [
   { name: "updatedAt", type: "string", body: false, private: false },
 ];
 
+const consolidatedBaseBadgeSchema = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    code: { type: "string" },
+    name: { type: "string" },
+    symbol: { type: ["string", "null"] },
+    flag: { type: ["string", "null"] },
+  },
+  required: ["id", "code", "name"],
+};
+
+const heritageBreakdownItemSchema = {
+  type: "object",
+  properties: {
+    badgeId: { type: "string" },
+    code: { type: "string" },
+    flag: { type: ["string", "null"] },
+    symbol: { type: ["string", "null"] },
+    amountOriginal: { type: "number" },
+    amountBase: { type: ["number", "null"] },
+    fxRateUsed: { type: ["number", "null"] },
+    isEstimated: { type: "boolean" },
+  },
+};
+
 const yearHeritageObjectSchema: SchemaDefault[] = [
   { name: "year", type: "number", body: false, private: false },
   {
@@ -56,6 +82,26 @@ const yearHeritageObjectSchema: SchemaDefault[] = [
         symbol: { type: "string" },
         amount: { type: "number" },
       },
+    },
+  },
+  {
+    name: "consolidated",
+    type: ["object", "null"],
+    body: false,
+    private: false,
+    properties: {
+      baseBadge: consolidatedBaseBadgeSchema,
+      totalBase: { type: "number" },
+      breakdownByBadge: {
+        type: "array",
+        items: heritageBreakdownItemSchema,
+      },
+      missingFxBadges: {
+        type: "array",
+        items: { type: "string" },
+      },
+      fxAsOfDate: { type: "string" },
+      hasEstimatedRates: { type: "boolean" },
     },
   },
 ];
@@ -99,6 +145,30 @@ const detailHeritageSchema = defaultSuccesResponse([
         symbol: { type: "string" },
         amount: { type: "number" },
       },
+    },
+  },
+  {
+    name: "consolidated",
+    type: ["object", "null"],
+    body: false,
+    private: false,
+    properties: {
+      baseBadge: consolidatedBaseBadgeSchema,
+      balancesTotalBase: { type: "number" },
+      investmentsTotalBase: { type: "number" },
+      heritagesComercialTotalBase: { type: "number" },
+      heritagesLegalTotalBase: { type: "number" },
+      totalNetWorthBase: { type: "number" },
+      breakdownByBadge: {
+        type: "array",
+        items: heritageBreakdownItemSchema,
+      },
+      missingFxBadges: {
+        type: "array",
+        items: { type: "string" },
+      },
+      fxAsOfDate: { type: "string" },
+      hasEstimatedRates: { type: "boolean" },
     },
   },
 ]);

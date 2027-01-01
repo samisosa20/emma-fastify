@@ -5,7 +5,9 @@ import { formatErrorMessage } from "@lib";
 import { BudgetUseCase } from "packages/budget/application/budget.use-case";
 import { BudgetPrismaRepository } from "packages/budget/infrastructure/budget.repository";
 import { CreateBudget, ParamsBudget } from "packages/budget/domain/budget";
+import { Prisma } from "@prisma/client";
 import { fxService } from "packages/fx/application/fx.service";
+import { isPeriodClosed } from "packages/budget/application/budget-consolidation.service";
 import prisma from "packages/shared/settings/prisma.client";
 
 const budgetRepository = new BudgetPrismaRepository();
@@ -143,6 +145,215 @@ export class BudgetController {
       fxRateAt: fx ? fx.fxRateAt.toISOString() : null,
       source: fx ? fx.source : null,
       isEstimated: fx ? fx.isEstimated : true,
+    };
+  };
+
+  syncFx = async (request: FastifyRequest, reply: FastifyReply) => {
+    const {
+      year,
+      month = null,
+      badgeId,
+      rate,
+    } = request.body as {
+      year: number;
+      month?: number | null;
+      badgeId?: string;
+      rate?: number;
+    };
+
+    const userId = request.user.id;
+    const baseBadge = await fxService.resolveUserBaseBadge(userId);
+    if (!baseBadge) {
+      return reply.status(404).send({
+        statusCode: 404,
+        error: "Not Found",
+        message: "Base currency badge not found",
+      });
+    }
+
+    const startDate =
+      month !== null
+        ? new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0))
+        : new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
+    const endDate =
+      month !== null
+        ? new Date(Date.UTC(year, month, 0, 23, 59, 59, 999))
+        : new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
+
+    const closed = isPeriodClosed(year, month, new Date());
+    const asOfDate = closed
+      ? new Date(Date.UTC(year, month !== null ? month : 12, 0))
+      : new Date();
+
+    const hasManualRate =
+      typeof badgeId === "string" &&
+      badgeId.length > 0 &&
+      typeof rate === "number" &&
+      Number.isFinite(rate) &&
+      rate > 0;
+
+    let manualResolution: {
+      rate: Prisma.Decimal;
+      fxRateAt: Date;
+    } | null = null;
+
+    if (hasManualRate && badgeId !== baseBadge.id) {
+      const saved = await fxService.setManualRate(
+        badgeId,
+        baseBadge.id,
+        rate,
+        asOfDate
+      );
+      manualResolution = { rate: saved.rate, fxRateAt: saved.fxRateAt };
+    }
+
+    const [budgets, movements] = await Promise.all([
+      prisma.budget.findMany({
+        where: {
+          userId,
+          year,
+          ...(badgeId ? { badgeId } : { badgeId: { not: baseBadge.id } }),
+        },
+        select: {
+          id: true,
+          badgeId: true,
+          amount: true,
+          baseBadgeId: true,
+          amountBase: true,
+          fxRateUsed: true,
+          badge: { select: { code: true } },
+        },
+      }),
+      prisma.movement.findMany({
+        where: {
+          userId,
+          datePurchase: { gte: startDate, lte: endDate },
+          ...(badgeId
+            ? { account: { badgeId } }
+            : { account: { badgeId: { not: baseBadge.id } } }),
+        },
+        select: {
+          id: true,
+          amount: true,
+          baseBadgeId: true,
+          amountBase: true,
+          fxRateUsed: true,
+          account: {
+            select: {
+              badgeId: true,
+              badge: { select: { code: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const budgetsToUpdate = budgets.filter((b) => {
+      if (b.badgeId === baseBadge.id) return false;
+      if (hasManualRate) return true;
+      return (
+        b.baseBadgeId !== baseBadge.id ||
+        b.amountBase === null ||
+        b.fxRateUsed === null
+      );
+    });
+
+    const movementsToUpdate = movements.filter((m) => {
+      if (m.account.badgeId === baseBadge.id) return false;
+      if (hasManualRate) return true;
+      return (
+        m.baseBadgeId !== baseBadge.id ||
+        m.amountBase === null ||
+        m.fxRateUsed === null
+      );
+    });
+
+    const badgeCodeMap = new Map<string, string>();
+    for (const b of budgetsToUpdate) {
+      badgeCodeMap.set(b.badgeId, b.badge.code);
+    }
+    for (const m of movementsToUpdate) {
+      badgeCodeMap.set(m.account.badgeId, m.account.badge.code);
+    }
+
+    const rateByBadge = new Map<
+      string,
+      { rate: Prisma.Decimal; fxRateAt: Date } | null
+    >();
+    const missingFxSet = new Set<string>();
+
+    await Promise.all(
+      Array.from(badgeCodeMap.entries()).map(async ([bId, code]) => {
+        if (hasManualRate && badgeId === bId && manualResolution) {
+          rateByBadge.set(bId, manualResolution);
+          return;
+        }
+        const fx = await fxService.getRate(bId, baseBadge.id, asOfDate, {
+          allowEstimatedFallback: true,
+        });
+        if (!fx) {
+          rateByBadge.set(bId, null);
+          missingFxSet.add(code);
+          return;
+        }
+        rateByBadge.set(bId, { rate: fx.rate, fxRateAt: fx.fxRateAt });
+      })
+    );
+
+    let updatedBudgets = 0;
+    const budgetPromises = budgetsToUpdate
+      .map((b) => {
+        const fx = rateByBadge.get(b.badgeId);
+        if (!fx) return null;
+        updatedBudgets += 1;
+        return prisma.budget.update({
+          where: { id: b.id },
+          data: {
+            baseBadgeId: baseBadge.id,
+            fxRateUsed: fx.rate,
+            fxRateAt: fx.fxRateAt,
+            amountBase: new Prisma.Decimal(b.amount)
+              .mul(fx.rate)
+              .toDecimalPlaces(2),
+          },
+        });
+      })
+      .filter((p): p is NonNullable<typeof p> => p !== null);
+
+    let updatedMovements = 0;
+    const movementPromises = movementsToUpdate
+      .map((m) => {
+        const fx = rateByBadge.get(m.account.badgeId);
+        if (!fx) return null;
+        updatedMovements += 1;
+        return prisma.movement.update({
+          where: { id: m.id },
+          data: {
+            baseBadgeId: baseBadge.id,
+            fxRateUsed: fx.rate,
+            fxRateAt: fx.fxRateAt,
+            amountBase: new Prisma.Decimal(m.amount)
+              .mul(fx.rate)
+              .toDecimalPlaces(2),
+          },
+        });
+      })
+      .filter((p): p is NonNullable<typeof p> => p !== null);
+
+    const BATCH_SIZE = 25;
+    for (let i = 0; i < budgetPromises.length; i += BATCH_SIZE) {
+      await Promise.all(budgetPromises.slice(i, i + BATCH_SIZE));
+    }
+    for (let i = 0; i < movementPromises.length; i += BATCH_SIZE) {
+      await Promise.all(movementPromises.slice(i, i + BATCH_SIZE));
+    }
+
+    return {
+      baseBadgeId: baseBadge.id,
+      baseBadgeCode: baseBadge.code,
+      updatedBudgets,
+      updatedMovements,
+      missingFxBadges: Array.from(missingFxSet),
     };
   };
 }

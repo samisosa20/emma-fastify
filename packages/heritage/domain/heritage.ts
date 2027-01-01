@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { HeritageYearConsolidated } from "../application/heritage-consolidation.service";
 
 export type Heritage = {
   id: string;
@@ -21,6 +22,7 @@ export type HeritageReport = {
     symbol: string | null;
     amount: Prisma.Decimal | number;
   }[];
+  consolidated?: HeritageYearConsolidated | null;
 };
 
 export type ParamsHeritage = {

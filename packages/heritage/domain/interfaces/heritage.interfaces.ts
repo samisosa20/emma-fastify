@@ -6,6 +6,7 @@ import {
   ParamsHeritage,
 } from "../heritage";
 import { ReportBalance } from "packages/report/domain/report";
+import { HeritageDetailConsolidated } from "../../application/heritage-consolidation.service";
 
 export interface IHeritageRepository {
   addHeritage(data: CreateHeritage): Promise<Heritage | ErrorMessage>;
@@ -16,6 +17,7 @@ export interface IHeritageRepository {
     investments: ReportBalance;
     content: Heritage[];
     meta: Paginate;
+    consolidated?: HeritageDetailConsolidated | null;
   }>;
   updateHeritage(
     id: string,
